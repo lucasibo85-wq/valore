@@ -143,3 +143,13 @@ Il registro scommesse è salvato nel browser del dispositivo. Usa *Esporta/Impor
 ---
 
 Le probabilità sono stime, non certezze. Gioca solo ciò che puoi permetterti di perdere. Il gioco è vietato ai minori di 18 anni e può causare dipendenza.
+
+
+### Avvisi su Telegram (gratis, facoltativo)
+
+L'app manda in un canale o gruppo Telegram le giocate con valore forte delle prossime ore (una volta sola per giocata).
+
+1. Su Telegram apri **@BotFather** → `/newbot` → scegli nome e username → copia il **token**.
+2. Crea un **canale** (o gruppo), aggiungi il bot come **amministratore**. Chi usa l'app con te può iscriversi al canale.
+3. Trova l'id della chat: scrivi un messaggio nel canale, poi apri `https://api.telegram.org/bot<TOKEN>/getUpdates` e copia `chat.id` (per i canali inizia con `-100`). In alternativa, per un canale pubblico, usa `@nomecanale`.
+4. Su GitHub → Settings → Secrets and variables → Actions aggiungi **TELEGRAM_TOKEN** e **TELEGRAM_CHAT**.
