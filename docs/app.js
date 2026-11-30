@@ -81,7 +81,14 @@ function memo(k, f) {
   if (!MEMO.m.has(k)) MEMO.m.set(k, f());
   return MEMO.m.get(k);
 }
-const gamesList = sport => memo('games|' + sport, () => rawGames(sport).filter(g => !isOver(sport, g)));
+// "I tuoi campionati": se l'utente ne ha scelti, il calcio mostra solo quelli (in tutta l'app; scelta salvata su questo telefono)
+const myLg = () => (S.myLg && S.myLg.length ? S.myLg : null);
+const gamesList = sport => memo('games|' + sport, () => rawGames(sport).filter(g => !isOver(sport, g) && (sport !== 'soccer' || !myLg() || myLg().includes(g.lg))));
+/** Bandiera del campionato (dal codice ESPN) */
+const LG_FLAG = { ita: '🇮🇹', eng: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', esp: '🇪🇸', ger: '🇩🇪', fra: '🇫🇷', por: '🇵🇹', ned: '🇳🇱', bel: '🇧🇪', tur: '🇹🇷', sco: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', usa: '🇺🇸', bra: '🇧🇷', arg: '🇦🇷', mex: '🇲🇽',
+  den: '🇩🇰', nor: '🇳🇴', swe: '🇸🇪', fin: '🇫🇮', sui: '🇨🇭', aut: '🇦🇹', gre: '🇬🇷', irl: '🇮🇪', rus: '🇷🇺', ksa: '🇸🇦', uae: '🇦🇪', qat: '🇶🇦', jpn: '🇯🇵', kor: '🇰🇷', chn: '🇨🇳',
+  ind: '🇮🇳', aus: '🇦🇺', col: '🇨🇴', chi: '🇨🇱', rsa: '🇿🇦', uefa: '🇪🇺', fifa: '🌍', conmebol: '🌎', concacaf: '🌎', afc: '🌏', caf: '🌍' };
+const lgFlag = lg => LG_FLAG[String(lg || '').split('.')[0]] || '⚽';
 const sportCtx = (sport, p) => sport === 'soccer' ? ((S.data.leagues || {})[p.lg] || 'Calcio') : SPORT_LABEL[sport];
 /** Esposizione attesa: minuti (NBA, calcio), turni in battuta / eliminazioni (MLB) */
 function expInfo(sport, p) {
@@ -186,6 +193,7 @@ const LS = {
 const S = {
   data: null, results: null, error: null,
   sport: LS.get('sport', 'nba'),
+  myLg: LS.get('myLg', []),
   market: LS.get('market', { nba: 'pts', soccer: 'sot', nfl: 'rec_yds', nhl: 'sog', mlb: 'h' }),
   slipMode: LS.get('slipMode', 'single'), multiStake: null, chTab: 'giorno',
   onlyValue: false, search: '', game: '', sort: 'valore',
@@ -213,7 +221,10 @@ const save = () => {
 // ------------------------------------------------------------------ utilita'
 const $ = sel => document.querySelector(sel);
 const ICON_FILTER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';
-const SCR = {}; // posizione di scorrimento di ogni pagina (vedi hashchange)
+const SCR = {};
+// tema: 'dark' (predefinito), 'light' o 'auto' (segue il telefono); scelta salvata su questo telefono
+const applyTheme = t => { document.documentElement.dataset.theme = t || 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#F2F4F7' : '#0E1217'; };
+try { applyTheme(localStorage.getItem('valore.theme') ? JSON.parse(localStorage.getItem('valore.theme')) : 'dark'); } catch (e) { applyTheme('dark'); } // posizione di scorrimento di ogni pagina (vedi hashchange)
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (p, d = 0) => (p * 100).toFixed(d) + '%';
 const sgn = (x, d = 1) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(d) + '%';
@@ -292,7 +303,7 @@ async function decryptEnv(env) {
   }
   return JSON.parse(new TextDecoder().decode(pt));
 }
-const bustQ = () => '?t=' + Math.floor(Date.now() / 300000);
+const bustQ = () => '?t=' + (S.fresh ? Date.now() : Math.floor(Date.now() / 300000));
 /** Legge un file di dati (cifrato se e' attivo il codice d'accesso) */
 async function fetchData(name) {
   if (S.locked) {
@@ -300,6 +311,26 @@ async function fetchData(name) {
     return env ? decryptEnv(env) : null;
   }
   return fetch('data/' + name + '.json' + bustQ()).then(r => r.ok ? r.json() : null).catch(() => null);
+}
+/** Infortuni in tempo reale (NBA): all'apertura il telefono legge da ESPN la lista aggiornata delle partite
+    delle prossime ore, senza aspettare il giro del server. Lo stato del giocatore (Out, Day-To-Day...) si aggiorna. */
+async function liveInjuries() {
+  const now = Date.now();
+  const games = ((S.data.nba || {}).games || []).filter(g => { const t = new Date(g.t).getTime(); return t - now < 16 * 3600000 && t - now > -3 * 3600000; });
+  if (!games.length) return;
+  const byId = {};
+  for (const p of (S.data.nba.players || [])) (byId[p.id] = byId[p.id] || []).push(p);
+  let changed = 0;
+  await Promise.all(games.slice(0, 15).map(async g => {
+    try {
+      const j = await fetch(ESPN + 'basketball/nba/summary?event=' + g.id).then(r => r.json());
+      for (const tm of j.injuries || []) for (const it of tm.injuries || []) {
+        const id = String((it.athlete || {}).id || ''), st = it.status || ((it.type || {}).description) || '';
+        for (const p of byId[id] || []) if (p.g === g.id && st && p.st !== st) { p.st = st; changed++; }
+      }
+    } catch (e) { /* rete assente: restano i dati del server */ }
+  }));
+  if (changed) { S.ver = (S.ver || 0) + 1; render(); }
 }
 async function load() {
   try {
@@ -321,6 +352,7 @@ async function load() {
     settleBets();
     pruneFavs();
     startLive();
+    liveInjuries();
   } catch (e) {
     S.error = 'Dati non ancora disponibili. Il primo aggiornamento automatico crea i dati dell\'app: controlla la scheda Actions su GitHub.';
   }
@@ -912,7 +944,8 @@ function route() {
 }
 function render(opts) {
   const { parts, q } = route();
-  const tab = ['giocatori', 'g', 'p', 'cerca', 'incolla'].includes(parts[0]) ? 'giocatori' : ['schedina', 'roi', 'chicche', 'preferiti'].includes(parts[0]) ? parts[0] : 'partite';
+  const tab = ['giocatori', 'g', 'p', 'cerca', 'incolla'].includes(parts[0]) ? 'giocatori' : ['schedina', 'chicche', 'preferiti'].includes(parts[0]) ? parts[0]
+    : parts[0] === 'roi' ? 'schedina' : !parts[0] ? 'oggi' : 'partite';
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   updateBadge();
   const v = $('#view');
@@ -921,7 +954,7 @@ function render(opts) {
   else if (parts[0] === 'roi') html = viewRoi();
   else if (S.needCode) html = viewLock();
   else if (S.error) html = header('Valore', 'Statistiche → probabilità') + `</header><main><div class="empty">${esc(S.error)}</div></main>`;
-  else if (!S.data) html = `<main style="padding-top:40px"><div class="empty">Caricamento…</div></main>`;
+  else if (!S.data) html = `<main style="padding-top:24px">${'<div class="skel"><i></i><i></i><i></i></div>'.repeat(7)}</main>`;
   else if (parts[0] === 'giocatori') html = viewPlayers(q);
   else if (parts[0] === 'g') html = viewPlayer(parts[1], parts[2], parts[3], q.m);
   else if (parts[0] === 'p') html = viewCard(parts[1], parts[2], parts[3]);
@@ -933,7 +966,8 @@ function render(opts) {
   else if (parts[0] === 'chicche') html = viewChicche();
   else if (parts[0] === 'preferiti') html = viewFavs();
   else if (parts[0] === 'stato') html = viewStato();
-  else html = viewGames();
+  else if (parts[0] === 'partite') html = viewGames();
+  else html = viewHome();
   // mentre si scrive in un campo di ricerca si aggiorna solo l'elenco: il campo (e la tastiera) restano dove sono
   if (opts && opts.keepHeader) {
     const tmp = document.createElement('div');
@@ -961,6 +995,30 @@ function render(opts) {
 /* Posizione di ogni pagina (scorrimento verticale, strisce orizzontali, "mostra altri"): aprendo una partita o un
    giocatore e tornando indietro si riparte esattamente da dove si era. */
 let curHash = location.hash;
+/* Trascina giu' dall'alto per aggiornare i dati (come nelle app) */
+(() => {
+  let y0 = null, dy = 0;
+  const ind = document.createElement('div');
+  ind.className = 'ptr'; ind.textContent = '↓ Trascina per aggiornare';
+  document.body.appendChild(ind);
+  addEventListener('touchstart', e => { y0 = window.scrollY <= 0 && !S.ptrBusy ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { ind.style.transform = ''; return; }
+    const d = Math.min(dy, 110);
+    ind.style.transform = `translate(-50%, ${d * 0.6}px)`; ind.style.opacity = Math.min(1, d / 70);
+    ind.textContent = dy > 80 ? '↻ Rilascia per aggiornare' : '↓ Trascina per aggiornare';
+  }, { passive: true });
+  addEventListener('touchend', async () => {
+    if (y0 === null) return;
+    const go = dy > 80; y0 = null;
+    if (!go) { ind.style.transform = ''; ind.style.opacity = 0; return; }
+    S.ptrBusy = true; ind.textContent = 'Aggiorno…';
+    S.fresh = true; S.hist = null; await load(); S.fresh = false; S.ptrBusy = false;
+    ind.textContent = '✓ Aggiornato'; setTimeout(() => { ind.style.transform = ''; ind.style.opacity = 0; }, 700);
+  });
+})();
 window.addEventListener('hashchange', () => {
   SCR[curHash] = { y: window.scrollY, x: [...document.querySelectorAll('#view .chips')].map(e => e.scrollLeft), limit: S.limit };
   curHash = location.hash;
@@ -979,6 +1037,7 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
 const ICON_SEARCH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>';
 const ICON_PASTE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"></rect><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"></path><path d="M9 13h6M9 17h4"></path></svg>';
+const BK_LINK = '<a class="chip" style="display:flex;align-items:center;flex-shrink:0" href="#/roi">Bankroll</a>';
 const searchBtn = () => `<a class="iconbtn" href="#/cerca" aria-label="Cerca giocatore">${ICON_SEARCH}</a>`;
 function header(title, kicker, back, right, cls) {
   return `<header class="top ${cls || ''}"><div class="row">${back ? `<a class="iconbtn" href="${back}" aria-label="Indietro">${ICON_BACK}</a>` : ''}
@@ -1161,15 +1220,7 @@ function viewGames() {
     for (const g of games) {
       const dg = new Date(g.t), dayG = isNaN(dg) ? '' : dg.toDateString();
       if (dayG !== lastDayG) { lastDayG = dayG; body += dayHdr(g.t); }
-      const ps = players(sp).filter(p => p.g === g.id);
-      const vals = ps.flatMap(p => mkList(sp, p).map(m => evaluate(sp, p, m[0]))).filter(e => e.ev !== null && e.ev > 0 && e.ok);
-      const ml = g.odds && g.odds.h ? `<span class="mono small muted">${esc(g.a)} ${g.odds.a.toFixed(2)} · ${esc(g.h)} ${g.odds.h.toFixed(2)}${g.odds.ou ? ' · tot ' + g.odds.ou : ''}</span>` : '';
-      const d = g.mk ? Object.fromEntries(g.mk.map(x => [x[0], x[3]])) : null;
-      const tv = tmValue(sp, g);
-      const od = tmOddsG(sp, g);
-      body += gameRow({ href: `#/gara/${sp}/${esc(g.id)}`, t: g.t, id: g.id, live: g.live, top: '',
-        teams: [g.an, g.hn], forms: [g.fa, g.fh], logos: [teamLogo(sp, null, g.a), teamLogo(sp, null, g.h)], cells: d ? [['2', d.ml2, od.ml2], ['1', d.ml1, od.ml1]].map(([k, p, q]) => ({ lab: '', p, q })) : [],
-        badge: tv.best !== null && tv.best > 0 ? sgn(tv.best) : vals.length ? `${vals.length} prop` : '' });
+      body += usRow(sp, g);
     }
   } else {
     const all = gamesList('soccer').slice().sort((a, b) => a.t.localeCompare(b.t));
@@ -1179,7 +1230,9 @@ function viewGames() {
     const lgList = Object.keys(leagues).filter(k => counts[k]).concat(Object.keys(counts).filter(k => !(k in leagues)));
     if (S.lgFilter && !counts[S.lgFilter]) S.lgFilter = '';
     lgChips = `<div class="chips"><button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button><button class="chip ${!S.lgFilter ? 'on' : ''}" data-act="lgFilter" data-v="">Tutti (${all.length})</button>${lgList.map(k =>
-      `<button class="chip ${S.lgFilter === k ? 'on' : ''}" data-act="lgFilter" data-v="${esc(k)}">${esc(leagues[k] || k)} (${counts[k]})</button>`).join('')}</div>`;
+      `<button class="chip ${S.lgFilter === k ? 'on' : ''}" data-act="lgFilter" data-v="${esc(k)}">${lgFlag(k)} ${esc(leagues[k] || k)} (${counts[k]})</button>`).join('')}</div>
+      <div class="row" style="gap:8px"><button class="chip ${myLg() ? 'on' : ''}" data-act="lgPanel">⚙ I miei campionati${myLg() ? ' (' + myLg().length + ')' : ''}</button></div>
+      ${S.lgPanel ? lgPanel() : ''}`;
     const ms = all.filter(m => (!S.lgFilter || m.lg === S.lgFilter) && (!S.onlyValue || matchValue(m).best > 0) && matchHit('soccer', m));
     if (!all.length) body = '<div class="empty">Nessuna partita di calcio nei prossimi giorni per i campionati scelti.</div>';
     else if (!ms.length) body = '<div class="empty">Nessuna partita per questo filtro.</div>';
@@ -1243,19 +1296,145 @@ function gameRow(o) {
     <div class="gk">${live ? `<b class="lv">${esc(L.ten ? 'LIVE' : (L.clock || 'LIVE'))}</b><span>${L.ten ? esc(L.sc || '') : esc(L.hs) + '–' + esc(L.as)}</span>`
       : `<b>${esc((fmtTime(o.t).match(/\d\d:\d\d$/) || [''])[0])}</b>${o.top ? `<span>${esc(o.top)}</span>` : ''}`}${o.badge ? `<span class="vb">${esc(o.badge)}</span>` : ''}</div>
     <div class="gt">${o.teams.map((n, i) => `<div class="team">${teamBadge(n, (o.logos || [])[i])}<span class="tn"><span class="nm">${esc(n)}</span>${formDotsR((o.forms || [])[i])}</span></div>`).join('')}</div>
-    <div class="go">${o.cells.map(c => { const val = c.q && isValue(c.p, c.q); return `<span class="oc ${val ? 'val' : ''}">${c.lab ? `<i>${c.lab}</i>` : ''}<b>${c.q ? c.q.toFixed(2) : pct(c.p)}</b><small>${c.q ? pct(c.p) : 'modello'}</small></span>`; }).join('')}</div>
+    <div class="go">${o.cells.map(c => { const val = c.q && isValue(c.p, c.q); return `<span class="oc ${val ? 'val' : ''}">${c.lab ? `<i>${c.lab}</i>` : ''}<b>${c.q ? c.q.toFixed(2) : pct(c.p)}${moveArrow(c.q, c.o)}</b><small>${c.q ? pct(c.p) : 'modello'}</small></span>`; }).join('')}</div>
 </a>`;
 }
 /** Forma recente come su bet365: pallini verdi (vittoria), grigi (pareggio), rossi (sconfitta); l'ultima partita a destra, sottolineata */
+/** Freccia del movimento della quota rispetto alla prima vista: ▼ scesa (ci puntano), ▲ salita */
+function moveArrow(q, open) {
+  if (!q || !open) return '';
+  const r = q / open;
+  if (r <= 0.95) return `<span class="mv dn" title="Apertura ${(+open).toFixed(2)}">▼</span>`;
+  if (r >= 1.05) return `<span class="mv up" title="Apertura ${(+open).toFixed(2)}">▲</span>`;
+  return '';
+}
 function formDotsR(f) {
   if (!f) return '';
   return `<span class="fdots" title="Ultime partite (la piu' recente a destra)">${[...String(f)].map((r, i, a) => `<i class="${r === 'W' ? 'w' : r === 'L' ? 'l' : 'd'}${i === a.length - 1 ? ' last' : ''}"></i>`).join('')}</span>`;
+}
+/** Il mercato di squadra con piu' valore di una partita: { k, lab, p, q, e } o null */
+function bestTm(sp, g) {
+  if (!g.mk) return null;
+  const od = tmOddsG(sp, g);
+  let best = null;
+  for (const [k, grp, lab, p] of g.mk) {
+    const q = od[k];
+    if (!q || !isValue(p, q)) continue;
+    const e = ev(p, q);
+    if (!best || e > best.e) best = { k, lab, p, q, e };
+  }
+  return best;
+}
+// ------------------------------------------------------------------ HOME: "Oggi"
+/** Le giocate con valore delle partite di oggi (fino alle 8 di domani), squadre e giocatori, le migliori prima */
+function todayPicks() {
+  const [t0, t1] = dgWindow();
+  const inWin = t => { const x = new Date(t).getTime(); return x > t0 - 15 * 60000 && x <= t1; };
+  const out = [];
+  const leagues = S.data.leagues || {};
+  for (const sp of ['soccer', 'nba', 'nfl', 'mlb']) {
+    for (const g of gamesList(sp)) {
+      if (!inWin(g.t) || (S.live[g.id] && S.live[g.id].st === 'in')) continue;
+      const b = bestTm(sp, g);
+      if (!b) continue;
+      out.push({ e: b.e, q: b.q, p: b.p, pick: b.lab, t: g.t, title: sp === 'soccer' ? `${g.h} – ${g.a}` : `${g.an} @ ${g.hn}`,
+        ctx: (sp === 'soccer' ? (leagues[g.lg] || 'Calcio') : SPORT_LABEL[sp]), href: sp === 'soccer' ? `#/partita/${esc(g.id)}` : `#/gara/${sp}/${esc(g.id)}` });
+    }
+  }
+  for (const sp of PROP_SPORTS) {
+    const gT = {};
+    for (const g of gamesList(sp)) gT[g.id] = g.t;
+    for (const p of players(sp)) {
+      if (!p.odds || !inWin(gT[p.g]) || (p.st && /out|assente|dubbio|questionable|doubtful/i.test(p.st))) continue;
+      for (const m of Object.keys(p.odds)) {
+        if (!p.mk || !p.mk[m]) continue;
+        const e = evaluate(sp, p, m);
+        if (!(e.ev !== null && e.ev > 0 && e.ok)) continue;
+        out.push({ e: e.ev, q: e.odds, p: e.p, pick: `${e.side === 'under' ? 'Under' : 'Over'} ${e.line} ${mkLabel(sp, m)}`, t: gT[p.g], title: p.n,
+          ctx: `${sp === 'soccer' ? ((leagues[p.lg]) || 'Calcio') : SPORT_LABEL[sp]} · ${p.t} vs ${p.o}`, href: `#/g/${sp}/${esc(p.id)}/${esc(p.g)}?m=${m}`, ph: { sp, p } });
+      }
+    }
+  }
+  return out.sort((a, b) => b.e - a.e);
+}
+function viewHome() {
+  ensureHist();
+  const picks = todayPicks();
+  const top = picks.slice(0, S.homeMore ? 15 : 5);
+  // partite in corso
+  let live = '';
+  for (const sp of ['soccer', 'nba', 'nfl', 'mlb']) for (const g of gamesList(sp)) {
+    if (!(S.live[g.id] && S.live[g.id].st === 'in')) continue;
+    live += sp === 'soccer' ? matchRow(g, (S.data.leagues || {})[g.lg] || g.lg) : usRow(sp, g, SPORT_LABEL[sp]);
+  }
+  const D = buildDaily();
+  const ch = (D.picks || []).slice(0, 3);
+  const R = recapPicks();
+  const done = R.filter(x => x.out === 'won' || x.out === 'lost');
+  const won = done.filter(x => x.out === 'won').length;
+  const pl = done.reduce((a, x) => a + (x.out === 'won' ? x.q - 1 : -1), 0);
+  const sec = (t, extra) => `<div class="row between" style="margin-top:6px"><h2>${t}</h2>${extra || ''}</div>`;
+  const pickRow = x => `<a class="prow" href="${x.href}">
+      ${x.ph ? headshot(x.ph.sp, x.ph.p, 40) : `<span class="prow-ic">${x.pick.length <= 3 ? esc(x.pick) : '⚽'}</span>`}
+      <span class="prow-tx"><span class="tiny muted">${esc(x.ctx)} · ${esc((fmtTime(x.t).match(/\d\d:\d\d$/) || [''])[0])}</span>
+        <span class="b">${esc(x.title)}</span><span class="small" style="color:var(--accent);font-weight:700">${esc(x.pick)}</span></span>
+      <span class="prow-q"><b class="mono">${x.q.toFixed(2)}</b><small>${pct(x.p)}</small><span class="badge val">${sgn(x.e)}</span></span></a>`;
+  const d = new Date();
+  return header('Oggi', d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }), null,
+    `<div class="row"><a class="iconbtn" href="#/stato" aria-label="Stato dati"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5h.01"></path></svg></a>${searchBtn()}</div>`) + `</header>
+    <main>${staleBanner()}
+      ${sec('🔥 Migliori giocate di oggi', picks.length ? `<span class="small muted">${picks.length} con valore</span>` : '')}
+      ${top.length ? top.map(pickRow).join('') + (picks.length > 5 ? `<button class="btn ghost small" data-act="homeMore">${S.homeMore ? 'Mostra meno' : 'Mostra altre ' + Math.min(10, picks.length - 5)}</button>` : '')
+        : `<div class="empty">Nessuna giocata con valore per oggi con lo stile «${ST().label}»: servono le quote dei bookmaker (arrivano fino a 48 ore prima).</div>`}
+      ${live ? sec('<span style="color:var(--live)">●</span> In corso') + live : ''}
+      ${ch.length ? sec('⭐ Chicche del giorno', '<a class="small acc" href="#/chicche">Tutte ›</a>') + ch.map(c => `<a class="prow" href="${c.href}"><span class="prow-ic">★</span>
+        <span class="prow-tx"><span class="tiny muted">${esc(c.ctx)}</span><span class="b">${esc(c.title)}</span><span class="small" style="color:var(--accent);font-weight:700">${esc(c.pick)}</span></span>
+        <span class="prow-q"><b class="mono">${pct(c.p)}</b><small>${c.qm ? 'da ' + c.qm.toFixed(2) : ''}</small></span></a>`).join('') : ''}
+      ${R.length ? sec('Ieri', '<a class="small acc" href="#/chicche" data-act="chTab" data-v="ieri">Dettaglio ›</a>') + `<div class="card" style="gap:4px"><div class="grid3">
+        <div class="kv"><span>Giocate chiuse</span><span>${done.length}</span></div>
+        <div class="kv"><span>Vinte</span><span style="color:var(--good)">${won}</span></div>
+        <div class="kv"><span>Bilancio (1 €)</span><span style="color:${pl >= 0 ? 'var(--good)' : 'var(--bad2)'}">${pl >= 0 ? '+' : ''}${pl.toFixed(2)} €</span></div></div></div>` : ''}
+      <a class="btn ghost" href="#/partite">Tutte le partite ›</a>
+      ${updatedLine()}</main>`;
+}
+function usRow(sp, g, top) {
+  const ps = players(sp).filter(p => p.g === g.id);
+  const vals = ps.flatMap(p => mkList(sp, p).map(m => evaluate(sp, p, m[0]))).filter(e => e.ev !== null && e.ev > 0 && e.ok);
+  const d = g.mk ? Object.fromEntries(g.mk.map(x => [x[0], x[3]])) : null;
+  const tv = tmValue(sp, g);
+  const od = tmOddsG(sp, g);
+  return gameRow({ href: `#/gara/${sp}/${esc(g.id)}`, t: g.t, id: g.id, live: g.live, top: top || '',
+    teams: [g.an, g.hn], forms: [g.fa, g.fh], logos: [teamLogo(sp, null, g.a), teamLogo(sp, null, g.h)], cells: d ? [['2', d.ml2, od.ml2], ['1', d.ml1, od.ml1]].map(([k, p, q]) => ({ lab: '', p, q })) : [],
+    badge: tv.best !== null && tv.best > 0 ? sgn(tv.best) : vals.length ? `${vals.length} prop` : '' });
+}
+function lgPanel() {
+  const leagues = S.data.leagues || {};
+  const raw = {};
+  for (const m of rawGames('soccer')) if (!isOver('soccer', m)) raw[m.lg] = (raw[m.lg] || 0) + 1;
+  const sel = new Set(S.myLg || []);
+  return `<div class="fpanel"><span class="small muted">Scegli i campionati da vedere (in tutta l'app, solo su questo telefono). Nessuno scelto = tutti.</span>
+    <div class="mates">${Object.keys(leagues).map(k => `<button class="chip ${sel.has(k) ? 'on' : ''}" data-act="lgToggle" data-v="${esc(k)}">${lgFlag(k)} ${esc(leagues[k])}${raw[k] ? `<small class="muted" style="margin-left:5px">${raw[k]}</small>` : ''}</button>`).join('')}</div>
+    <div class="row" style="gap:8px"><button class="btn ghost small" style="flex:1" data-act="lgAll" data-v="">Tutti</button><button class="btn ghost small" style="flex:1" data-act="lgAll" data-v="top">Solo i principali</button><button class="btn small" style="flex:1" data-act="lgPanel">Fatto</button></div></div>`;
+}
+/** Intestazione grande della partita: stemmi, nomi, forma; al centro orario o punteggio live */
+function matchHero(sport, m) {
+  const L = S.live[m.id];
+  const soc = sport === 'soccer';
+  const H = soc ? { n: m.h, lg: teamLogo('soccer', m.hi), f: m.fh } : { n: m.hn, lg: teamLogo(sport, null, m.h), f: m.fh };
+  const A = soc ? { n: m.a, lg: teamLogo('soccer', m.ai), f: m.fa } : { n: m.an, lg: teamLogo(sport, null, m.a), f: m.fa };
+  const [left, right] = soc ? [H, A] : [A, H];
+  const live = L && (L.st === 'in' || L.st === 'post');
+  const sc = live ? (soc ? `${L.hs} – ${L.as}` : `${L.as} – ${L.hs}`) : '';
+  const side = t => `<div class="mh-t"><span class="mh-logo">${teamBadge(t.n, t.lg)}</span><b>${esc(t.n)}</b>${formDotsR(t.f)}</div>`;
+  const d = new Date(m.t);
+  return `<div class="card mhero">${side(left)}<div class="mh-c">${live ? `<b class="mh-sc">${esc(sc)}</b><span class="${L.st === 'in' ? 'lv' : 'muted'}">${L.st === 'in' ? esc(L.clock || 'LIVE') : 'Finale'}</span>`
+    : `<span class="muted small">${esc(fmtTime(m.t).replace(/ ?\d\d:\d\d$/, ''))}</span><b class="mh-sc">${isNaN(d) ? '' : esc((fmtTime(m.t).match(/\d\d:\d\d$/) || [''])[0])}</b>`}</div>${side(right)}</div>`;
 }
 function matchRow(m, lgName) {
   const o = matchOdds(m);
   const v = matchValue(m);
   return gameRow({ href: `#/partita/${esc(m.id)}`, t: m.t, id: m.id, top: lgName && lgName.length <= 14 ? lgName : (lgName || '').split(' ').map(w => w[0]).join('').slice(0, 4),
-    teams: [m.h, m.a], forms: [m.fh, m.fa], logos: m.hi ? [teamLogo('soccer', m.hi), teamLogo('soccer', m.ai)] : [], cells: m.p1 == null ? [] : [['1', m.p1, o && o.o1], ['X', m.px, o && o.ox], ['2', m.p2, o && o.o2]].map(([lab, p, q]) => ({ lab, p, q })),
+    teams: [m.h, m.a], forms: [m.fh, m.fa], logos: m.hi ? [teamLogo('soccer', m.hi), teamLogo('soccer', m.ai)] : [], cells: m.p1 == null ? [] : [['1', m.p1, o && o.o1, 0], ['X', m.px, o && o.ox, 1], ['2', m.p2, o && o.o2, 2]].map(([lab, p, q, i]) => ({ lab, p, q, o: m.oo && !S.manual['soccer|match|' + m.id] ? m.oo[i] : null })),
     badge: v.best !== null && v.best > 0 ? sgn(v.best) : '' });
 }
 function matchCard(m, lgName) {
@@ -1295,11 +1474,11 @@ const tmGroupOf = g => (['Esito finale', 'Gol / No gol', 'Under / Over'].include
 function viewMatch(id) {
   ensureHist(); // storico completo (H2H, U20, stagione) anche negli elenchi
   const m = (S.data.soccer.matches || []).find(x => x.id === id);
-  if (!m) return header('Partita', 'Calcio', '#/') + '</header><main><div class="empty">Partita non trovata.</div></main>';
+  if (!m) return header('Partita', 'Calcio', '#/partite') + '</header><main><div class="empty">Partita non trovata.</div></main>';
   const lg = (S.data.leagues || {})[m.lg] || m.lg;
   const ps = players('soccer').filter(p => p.g === m.id);
   if (!m.mk) {
-    return header(`${m.h} – ${m.a}`, `${lg} · ${fmtTime(m.t)}`, '#/') + `</header><main>${liveCard('soccer', m)}
+    return header(`${m.h} – ${m.a}`, `${lg} · ${fmtTime(m.t)}`, '#/partite') + `</header><main>${liveCard('soccer', m)}
       <div class="card"><p class="note">Storico insufficiente per stimare il risultato (squadre con poche partite nell'archivio): restano disponibili le statistiche dei giocatori.</p></div>
       ${h2hCard('soccer', m)}
       <a class="btn ghost" href="#/giocatori?g=${esc(m.id)}">Statistiche giocatori (${ps.length})</a></main>`;
@@ -1311,7 +1490,7 @@ function viewMatch(id) {
     const e = q ? ev(p, q) : null;
     return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${evTag(p, q, e)}</span></div>
+        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${evTag(p, q, e)}${(() => { const ix = ['1', 'X', '2'].indexOf(k); const o0 = ix >= 0 && m.oo ? m.oo[ix] : null; return o0 && q && Math.abs(q / o0 - 1) >= 0.03 ? ` · apertura ${(+o0).toFixed(2)} ${q < o0 ? '▼' : '▲'}` : ''; })()}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:${q && isValue(p, q) ? 'var(--accent)' : 'var(--model)'}"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
       <button class="iconbtn" style="width:44px;height:38px;${q && isValue(p, q) ? 'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)' : ''}" aria-label="Aggiungi ${esc(label)}" data-act="addTm" data-id="${esc(m.id)}" data-k="${esc(k)}">+</button></div>`;
@@ -1330,13 +1509,12 @@ function viewMatch(id) {
       ${isOpen ? `<div class="accb">${rs.map(rowHtml).join('')}</div>` : ''}</div>`;
   }).join('');
   const list = `<div class="card" style="gap:0"><div class="kicker" style="padding-bottom:4px">Mercati principali</div>${mainRows.map(rowHtml).join('')}</div>${acc}`;
-  const formRow = m.fh || m.fa ? `<div class="formrow"><span>${esc(m.h)}${formDotsR(m.fh)}</span><span>${esc(m.a)}${formDotsR(m.fa)}</span></div>` : '';
-  const info = formRow + `<div class="grid3">
+  const info = `<div class="grid3">
       <div class="kv"><span>Gol attesi</span><span class="model">${m.lh.toFixed(2)} – ${m.la.toFixed(2)}</span></div>
       <div class="kv"><span>Angoli attesi</span><span class="model">${m.mk_c ? m.mk_c.toFixed(1) : '—'}</span></div>
       <div class="kv"><span>Cartellini attesi</span><span class="model">${m.mk_k ? m.mk_k.toFixed(1) : '—'}</span></div></div>`;
-  return header(`${m.h} – ${m.a}`, `${lg} · ${fmtTime(m.t)}`, '#/') + `</header><main>
-    ${liveCard('soccer', m)}<div class="card" style="gap:10px">${info}
+  return header(`${lgFlag(m.lg)} ${lg}`, fmtTime(m.t), '#/partite', '', 'slim') + `</header><main>
+    ${matchHero('soccer', m)}${liveCard('soccer', m)}<div class="card" style="gap:10px">${info}
       <p class="note">Scrivi la quota del tuo bookmaker accanto al mercato: l'app calcola il valore (EV). Il + aggiunge la giocata alla schedina.${m.odds && m.odds[3] ? ' Quote 1X2 automatiche: ' + esc(m.odds[3]) + '.' : ''}</p></div>
     ${list}
     ${h2hCard('soccer', m)}
@@ -1409,7 +1587,7 @@ function tennisCard(m) {
 }
 function viewTennis(id) {
   const m = ((S.data.tennis || {}).matches || []).find(x => x.id === id);
-  if (!m) return header('Partita', 'Tennis', '#/') + '</header><main><div class="empty">Partita non trovata.</div></main>';
+  if (!m) return header('Partita', 'Tennis', '#/partite') + '</header><main><div class="empty">Partita non trovata.</div></main>';
   const few = m.n1 < 15 || m.n2 < 15;
   const odds = tmOddsG('tennis', m);
   const groups = [...new Set((m.mk || []).map(x => x[1]))];
@@ -1418,7 +1596,7 @@ function viewTennis(id) {
   const SF = { hard: 'cemento', clay: 'terra', grass: 'erba' };
   const pl = (name, elo, n, f) => `<div class="list-row"><div style="display:flex;flex-direction:column;gap:4px;min-width:0"><span class="b">${esc(name)}</span>
       <span class="tiny muted">Elo ${elo} · ${n} partite nello storico</span><span style="display:flex;gap:3px">${formDots(f)}</span></div></div>`;
-  return header(`${m.p1} – ${m.p2}`, `${m.tour} · ${m.tn} · ${fmtTime(m.t)}`, '#/') + (groups.length ? `<div style="padding:0 16px">${groupChips(groups, grp)}</div>` : '') + `</header><main>
+  return header(`${m.p1} – ${m.p2}`, `${m.tour} · ${m.tn} · ${fmtTime(m.t)}`, '#/partite') + (groups.length ? `<div style="padding:0 16px">${groupChips(groups, grp)}</div>` : '') + `</header><main>
     ${liveCard('tennis', m)}<div class="card" style="gap:6px">
       <div class="grid3"><div class="kv"><span>Superficie</span><span style="font-size:14px">${SF[m.sf] || '—'}</span></div>
         <div class="kv"><span>Formato</span><span style="font-size:14px">al meglio di ${m.bo || 3}</span></div>
@@ -1432,14 +1610,15 @@ function viewTennis(id) {
 }
 
 // ------------------------------------------------------------------ stato dati e affidabilita'
+const themeCard = () => `<div class="card" style="gap:8px"><b>Aspetto</b><div class="seg small">${[['dark', '🌙 Scuro'], ['light', '☀️ Chiaro'], ['auto', 'Automatico']].map(([k, l]) => `<button class="${(LS.get('theme', 'dark')) === k ? 'on' : ''}" data-act="theme" data-v="${k}">${l}</button>`).join('')}</div></div>`;
 function viewStato() {
   if (!S.diag && !S.diagLoading) {
     S.diagLoading = true;
     fetchData('diag').catch(() => null).then(d => { S.diag = d || { missing: true }; S.diagLoading = false; render(); });
   }
   const D = S.diag;
-  if (!D) return header('Stato dati', 'Copertura e affidabilità', '#/') + '</header><main><div class="empty">Caricamento…</div></main>';
-  if (D.missing) return header('Stato dati', 'Copertura e affidabilità', '#/') + '</header><main><div class="empty">Il report arriva con il prossimo aggiornamento automatico.</div></main>';
+  if (!D) return header('Stato dati', 'Copertura e affidabilità', '#/partite') + `</header><main>${themeCard()}<div class="empty">Caricamento…</div></main>`;
+  if (D.missing) return header('Stato dati', 'Copertura e affidabilità', '#/partite') + '</header><main>' + themeCard() + '<div class="empty">Il report arriva con il prossimo aggiornamento automatico.</div></main>';
   const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
   const col = (a, b) => !b ? 'var(--muted)' : a / b >= 0.8 ? 'var(--model)' : a / b >= 0.4 ? 'var(--text2)' : 'var(--book)';
   const lgRows = Object.values(D.soccer || {}).map(l => `<div style="display:grid;grid-template-columns:minmax(0,1.4fr) repeat(5,minmax(0,0.7fr));gap:4px;padding:8px 0;border-top:1px solid var(--line);font-size:12px;align-items:center">
@@ -1460,7 +1639,7 @@ function viewStato() {
       <span class="b">${esc(tmLabel(k))}</span><span class="mono">${r.n}</span><span class="mono">${pct(r.p)}</span>
       <span class="mono" style="color:${Math.abs(r.p - r.y) <= 0.04 ? 'var(--model)' : 'var(--book)'}">${pct(r.y)}</span></div>`).join('');
   const nb = D.nba || {};
-  return header('Stato dati', 'Copertura e affidabilità', '#/') + `</header><main>
+  return header('Stato dati', 'Copertura e affidabilità', '#/partite') + `</header><main>${themeCard()}
     ${D.odds ? `<div class="card" style="gap:8px"><h2>Quote automatiche (The Odds API)</h2>
       ${D.odds.key ? `<div class="grid3"><div class="kv"><span>Crediti usati oggi</span><span>${D.odds.used} / ${D.odds.budget}</span></div>
         <div class="kv"><span>Rimasti nel mese</span><span style="color:${D.odds.remaining != null && D.odds.remaining < 30 ? 'var(--book)' : 'var(--text)'}">${D.odds.remaining ?? '—'}</span></div>
@@ -1538,7 +1717,7 @@ function groupChips(groups, grp) {
 function viewGara(sport, id) {
   ensureHist(); // storico completo (H2H, U20, stagione) anche negli elenchi
   const m = findGame(sport, id);
-  if (!m) return header('Partita', SPORT_LABEL[sport] || '', '#/') + '</header><main><div class="empty">Partita non trovata.</div></main>';
+  if (!m) return header('Partita', SPORT_LABEL[sport] || '', '#/partite') + '</header><main><div class="empty">Partita non trovata.</div></main>';
   const ps = players(sport).filter(p => p.g === m.id);
   const odds = tmOddsG(sport, m);
   const groups = [...new Set((m.mk || []).map(x => x[1]))];
@@ -1552,7 +1731,7 @@ function viewGara(sport, id) {
       ${(m.notes || []).map(n => `<span class="small" style="color:var(--text2)">${esc(n)}</span>`).join('')}
       <p class="note">Scrivi la quota del tuo bookmaker accanto al mercato per vedere il valore.${m.odds && m.odds.h ? ' Le quote del vincente sono quelle pubblicate da ESPN.' : ''} Il modello usa attacco e difesa delle squadre (più peso alle partite recenti)${sport === 'mlb' ? ' e il lanciatore partente' : ''}: confrontalo sempre con le linee del mercato, che in questi sport sono molto precise.</p></div>`
     : '<div class="card"><p class="note">Storico insufficiente per il modello di squadra.</p></div>';
-  return header(`${m.an} @ ${m.hn}`, `${SPORT_LABEL[sport]} · ${fmtTime(m.t)}`, '#/') + (groups.length ? `<div style="padding:0 16px">${groupChips(groups, grp)}</div>` : '') + `</header><main>
+  return header(`${SPORT_LABEL[sport]}`, fmtTime(m.t), '#/partite', '', 'slim') + (groups.length ? `<div style="padding:0 16px">${groupChips(groups, grp)}</div>` : '') + `</header><main>${matchHero(sport, m)}
     ${liveCard(sport, m)}${info}
     ${rows.length ? `<div class="card" style="gap:0">${marketRows(sport, m, rows, odds)}</div>` : ''}
     ${h2hCard(sport, m)}
@@ -2263,7 +2442,7 @@ function playerRow(sport, p, m, e, showMk) {
         <span class="pname">${esc(p.n)} <small>${esc(p.t)}</small></span>
         <span class="pline">${sideLbl} ${bern ? '' : e.line + ' '}${esc(mkLabel(sport, m))}${e.src ? '' : ' <small class="muted">(stima)</small>'}</span>
         ${p.st ? `<span class="tiny" style="color:var(--book)">${esc(p.st)}</span>` : ''}</div>
-      <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}</b></div>
+      <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}${(() => { const o0 = (p.oo || {})[m]; return o0 && e.side === 'over' && e.src && e.src !== 'manuale' && Number(o0[0]) === Number(e.line) ? moveArrow(e.over, o0[1]) : ''; })()}</b></div>
       <div class="pk"><span>PROIEZ.</span><b style="color:${projCol}">${proj}</b></div></div>
     ${badge ? `<div class="row" style="gap:6px">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${sport === 'nba' ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span></div>` : ''}
     ${hitChips(sport, p, m, e.line, e.side)}</a>`;
@@ -2709,7 +2888,7 @@ function viewSlip() {
         : `<span class="tiny muted">${sug > 0 ? 'Suggerita (Kelly): ' + eur(sug) : 'Valore atteso negativo: il modello suggerisce di non giocarla.'}</span>`}
       ${e <= 0 ? '<span class="tiny" style="color:var(--book)">Valore atteso negativo secondo il modello.</span>' : ''}</div>`;
   }).join('');
-  return header('Schedina', items.length + (items.length === 1 ? ' selezione' : ' selezioni')) + slipModeSeg() + `</header><main>
+  return header('Schedina', items.length + (items.length === 1 ? ' selezione' : ' selezioni'), null, BK_LINK) + slipModeSeg() + `</header><main>
     ${bankrollCard()}
     ${rows || '<div class="empty">Nessuna selezione. Aggiungile dalla scheda di un giocatore o di una partita, o dalla pagina Chicche.</div>'}
     ${items.length ? `<div class="card">
@@ -2853,7 +3032,7 @@ function viewBankroll() {
   const seg = `<div style="padding:0 16px"><div class="seg">${[['piano', 'Piano'], ['registro', 'Registro'], ['stats', 'Statistiche']].map(([k, l]) =>
     `<button class="${tab === k ? 'on' : ''}" data-act="bkTab" data-v="${k}">${l}</button>`).join('')}</div></div>`;
   const body = tab === 'registro' ? bkRegister() : tab === 'stats' ? bkStats() : bkPlan();
-  return header('Bankroll', 'Piano, registro e statistiche') + seg + `</header><main>${body}</main>`;
+  return header('Bankroll', 'Piano, registro e statistiche', '#/schedina') + seg + `</header><main>${body}</main>`;
 }
 function bkPlan() {
   if (!planOn() || S.planEdit) {
@@ -3274,6 +3453,8 @@ function handle(act, el) {
     case 'slipMode': S.slipMode = v; break;
     case 'multiStake': { const x = num(el.value); S.multiStake = x !== null && x >= 0 ? x : null; break; }
     case 'chTab': S.chTab = v; break;
+    case 'homeMore': S.homeMore = !S.homeMore; break;
+    case 'theme': LS.set('theme', v); applyTheme(v); break;
     case 'onlyValue': S.onlyValue = v === '1'; break;
     case 'plView': S.plView = v; break;
     case 'gView': S.gView = v; break;
@@ -3364,6 +3545,15 @@ function handle(act, el) {
     case 'mGroup': S.mGroup = v; break;
     case 'mAcc': S.mOpen = Object.assign({}, S.mOpen, { [v]: !(S.mOpen || {})[v] }); if (v === '__stand' && S.mOpen[v]) loadStand(el.dataset.lg); break;
     case 'lgFilter': S.lgFilter = v; S.limit = 0; break;
+    case 'lgPanel': S.lgPanel = !S.lgPanel; break;
+    case 'lgToggle': {
+      const cur = new Set(S.myLg || []);
+      if (cur.has(v)) cur.delete(v); else cur.add(v);
+      S.myLg = [...cur]; LS.set('myLg', S.myLg); S.ver = (S.ver || 0) + 1; S.lgFilter = ''; break;
+    }
+    case 'lgAll':
+      S.myLg = v === 'top' ? ['ita.1', 'ita.2', 'eng.1', 'esp.1', 'ger.1', 'fra.1', 'uefa.champions', 'uefa.europa', 'uefa.europa.conf', 'ita.coppa_italia'] : [];
+      LS.set('myLg', S.myLg); S.ver = (S.ver || 0) + 1; S.lgFilter = ''; break;
     case 'tnFilter': S.tnFilter = v; break;
     case 'msearch': S.msearch = el.value; break;
     case 'codeIn': return;
