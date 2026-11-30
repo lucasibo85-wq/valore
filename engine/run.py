@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import calib, espn, models, net, odds, photos, propline, props, secure, store, teamus, tennis
+from . import calib, espn, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -470,6 +470,8 @@ def main():
     safe("calibrazione", calib.record, state, app, now, {sp: calib_factors(state, sp) for sp in ("nba", "soccer", "nfl", "mlb", "nhl")})
     diag = safe("diagnostica", build_diag, cfg, app, nba_logs, soc_logs, matches, upcoming, state, today) or {}
     diag["calib"] = safe("diagnostica", calib.report, state, today)
+    safe("quote d'apertura", opening_odds, app, now)
+    safe("avvisi Telegram", notify.run, app, state, now, log)
     safe("riepilogo", pregame_snapshots, app, now)
     diag["errors"] = ERRORS
     app["errors"] = ERRORS
@@ -509,6 +511,32 @@ def safe(label, fn, *a, **kw):
         log("ERRORE in %s: %s" % (label, e))
         log(traceback.format_exc())
         return None
+
+
+def opening_odds(app, now):
+    """Prima quota vista per ogni esito (1X2 del calcio e prop dei giocatori): l'app mostra se la quota e' scesa o
+    salita da allora. Una quota che scende molto di solito vuol dire che ci stanno puntando in tanti."""
+    oo = store.read_json("open_odds.json", {})
+    for m in app.get("soccer", {}).get("matches", []):
+        od = m.get("odds")
+        if od and od[0] and od[1] and od[2]:
+            k = m["id"]
+            if k not in oo:
+                oo[k] = {"d": m["t"][:10], "v": [od[0], od[1], od[2]]}
+            m["oo"] = oo[k]["v"]
+    for sp in ("nba", "nfl", "mlb", "soccer"):
+        t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
+        for p_ in app.get(sp, {}).get("players", []):
+            for mk, row in (p_.get("odds") or {}).items():
+                if not row or not row[1]:
+                    continue
+                k = "%s|%s|%s" % (p_["g"], p_["id"], mk)
+                if k not in oo:
+                    oo[k] = {"d": t_of.get(p_["g"], "")[:10], "v": [row[0], row[1]]}
+                p_.setdefault("oo", {})[mk] = oo[k]["v"]
+    old = (now - dt.timedelta(days=4)).strftime("%Y-%m-%d")
+    oo = {k: v for k, v in oo.items() if v.get("d", "") >= old}
+    store.write_json("open_odds.json", oo, compact=True)
 
 
 def pregame_snapshots(app, now):
