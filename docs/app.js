@@ -43,6 +43,23 @@ const DEFAULT_MK = { nba: 'pts', soccer: 'sot', nfl: 'rec_yds', nhl: 'sog', mlb:
 const BERNOULLI = new Set(['card', 'td', 'hr', 'goa', 'dd', 'tdd', 'gs']);
 const DD_NEED = { dd: 2, tdd: 3 };
 /** In Italia sui giocatori si gioca solo l'over (o il Si'): l'under c'e' solo per la NFL */
+/* Giocate "reali": senza la quota del bookmaker si propongono solo i mercati che i siti italiani offrono davvero
+   (niente palle perse), con linee che esistono (i punti del 1° quarto non partono da 0.5) e solo per chi gioca minuti veri. */
+const REAL_MK = {
+  nba: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl', 'sb', 'q1p', 'q1r', 'q1a'],
+  soccer: ['sot', 'shots', 'card', 'g', 'goa', 'fc', 'fs'],
+  nfl: ['pass_yds', 'pass_td', 'pass_cmp', 'rush_yds', 'rush_att', 'rec', 'rec_yds', 'rr_yds', 'td'],
+  mlb: ['h', 'hrr', 'hr', 'rbi', 'p_k'],
+};
+const MIN_LINE = { q1p: 2.5, pts: 7.5, reb: 3.5, ast: 2.5, fg3m: 1.5, pra: 14.5, pr: 10.5, pa: 10.5, ra: 5.5, shots: 0.5, pass_yds: 150.5, rush_yds: 20.5, rec_yds: 15.5, rec: 1.5, pass_cmp: 12.5 };
+function realMk(sp, p, m, line) {
+  if (p.odds && p.odds[m]) return true;                       // linea vera del bookmaker
+  if (!(REAL_MK[sp] || []).includes(m)) return false;
+  if (line != null && !BERNOULLI.has(m) && line < (MIN_LINE[m] || 0)) return false;
+  if (sp === 'nba' && (p.m || 0) < 18) return false;           // riserve: i siti non hanno le loro linee
+  if (sp === 'soccer' && (p.ps || 1) < 0.7) return false;      // solo probabili titolari
+  return true;
+}
 // under: in Italia solo NFL, e mai sui touchdown (marcatore e TD passati)
 const noUnder = (sport, m) => sport !== 'nfl' || /td/.test(m || '');
 const mkInfo = (sport, m) => MARKETS[sport].find(x => x[0] === m) || MARKETS[sport][0];
@@ -1338,7 +1355,7 @@ function todayPicks() {
       if (!inWin(g.t) || (S.live[g.id] && S.live[g.id].st === 'in')) continue;
       const b = bestTm(sp, g);
       if (!b) continue;
-      out.push({ e: b.e, q: b.q, p: b.p, pick: b.lab, t: g.t, title: sp === 'soccer' ? `${g.h} – ${g.a}` : `${g.an} @ ${g.hn}`,
+      out.push({ g: g.id, e: b.e, q: b.q, p: b.p, pick: b.lab, t: g.t, title: sp === 'soccer' ? `${g.h} – ${g.a}` : `${g.an} @ ${g.hn}`,
         ctx: (sp === 'soccer' ? (leagues[g.lg] || 'Calcio') : SPORT_LABEL[sp]), href: sp === 'soccer' ? `#/partita/${esc(g.id)}` : `#/gara/${sp}/${esc(g.id)}` });
     }
   }
@@ -1351,12 +1368,21 @@ function todayPicks() {
         if (!p.mk || !p.mk[m]) continue;
         const e = evaluate(sp, p, m);
         if (!(e.ev !== null && e.ev > 0 && e.ok)) continue;
-        out.push({ e: e.ev, q: e.odds, p: e.p, pick: `${e.side === 'under' ? 'Under' : 'Over'} ${e.line} ${mkLabel(sp, m)}`, t: gT[p.g], title: p.n,
+        if (!realMk(sp, p, m, e.line)) continue;
+        out.push({ g: p.g, e: e.ev, q: e.odds, p: e.p, pick: `${e.side === 'under' ? 'Under' : 'Over'} ${e.line} ${mkLabel(sp, m)}`, t: gT[p.g], title: p.n,
           ctx: `${sp === 'soccer' ? ((leagues[p.lg]) || 'Calcio') : SPORT_LABEL[sp]} · ${p.t} vs ${p.o}`, href: `#/g/${sp}/${esc(p.id)}/${esc(p.g)}?m=${m}`, ph: { sp, p } });
       }
     }
   }
-  return out.sort((a, b) => b.e - a.e);
+  // le piu' belle: al massimo 2 per partita, e una sola per giocatore
+  out.sort((a, b) => b.e - a.e);
+  const perG = {}, seenP = new Set();
+  return out.filter(x => {
+    const pk = x.title + '|' + x.g;
+    if (x.e > 0.15) return false; // valore troppo alto = quasi sempre un dato che manca (infortunio, linea sbagliata)
+    if ((perG[x.g] || 0) >= 2 || (x.ph && seenP.has(pk))) return false;
+    perG[x.g] = (perG[x.g] || 0) + 1; seenP.add(pk); return true;
+  });
 }
 function viewHome() {
   ensureHist();
@@ -1810,7 +1836,7 @@ function buildChiccheRaw() {
         const a = Number((p.a30 || {})[m]);
         if (!out && !BERNOULLI.has(m) && a >= 2 && e.mu > 0) {
           const d = e.mu / a - 1;
-          if (Math.abs(d) >= 0.15 && !(d < 0 && noUnder(sp, m))) {
+          if (Math.abs(d) >= 0.15 && !(d < 0 && noUnder(sp, m)) && realMk(sp, p, m, e.line)) {
             const of = (p.of || {})[m] || 1;
             chk.push({ score: Math.abs(d), title: p.n, sub: `${label} · proiezione ${e.mu.toFixed(1)} vs media ${a.toFixed(1)} (${d > 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(0)}%) · avversario ${of >= 1 ? '+' : '−'}${Math.abs((of - 1) * 100).toFixed(0)}%`,
               ctx, href, badge: `<span class="badge ${d > 0 ? 'val' : 'warn'}">${d > 0 ? 'Più alta' : 'Più bassa'}</span>`, sel: null, fsel: mkSel(d > 0 ? 'over' : 'under', null, null) });
@@ -1922,6 +1948,7 @@ function buildDailyRaw() {
             if (Math.abs(fr - 0.5) < bestD) { bestD = Math.abs(fr - 0.5); line = k + 0.5; }
           }
         }
+        if (!realMk(sp, p, m, line)) continue;
         const [mu, r] = p.mk[m];
         const pr = probs(line, mu, r);
         for (const side of noUnder(sp, m) ? ['over'] : ['over', 'under']) {
