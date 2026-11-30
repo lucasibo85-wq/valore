@@ -357,3 +357,6 @@ input.search{height:40px}
 :root[data-theme="light"] nav.tabs{background:rgba(255,255,255,.96)}
 :root[data-theme="light"] .card{background:var(--surface)}
 :root[data-theme="light"] .dayhdr{background:var(--bg)}
+.frow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.frow>span:first-child{width:64px;flex-shrink:0}
+.frow .chip{height:32px;font-size:12.5px;padding:0 11px}

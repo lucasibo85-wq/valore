@@ -2204,6 +2204,46 @@ const RANK_T = {
     tov: [1, 2, 3, 4], pra: [20, 25, 30, 35, 40, 45], pr: [15, 20, 25, 30, 35], pa: [15, 20, 25, 30, 35], ra: [6, 8, 10, 12, 15], sb: [1, 2, 3, 4] },
   soccer: { shots: [1, 2, 3, 4], sot: [1, 2, 3], fc: [1, 2, 3], fs: [1, 2, 3], ga: [1, 2] },
 };
+/* ------------------------------------------------------------------ FILTRI (cerca giocate)
+   Combina le condizioni come si vuole: in forma (ultime 5/10), contro quell'avversario (H2H), stagione, difesa
+   avversaria (DvP), solo con la quota del bookmaker. La linea e' quella del bookmaker se c'e', altrimenti quella stimata. */
+const SCR_OPTS = {
+  l5: ['U5', [0, 0.6, 0.8, 1]], l10: ['U10', [0, 0.6, 0.7, 0.8]], vs: ['H2H', [0, 0.5, 0.67, 0.8]], sea: ['Stagione', [0, 0.55, 0.65, 0.75]],
+};
+const SCR_SORT = [['l10', 'U10'], ['l5', 'U5'], ['vs', 'H2H'], ['vsAvg', 'Media H2H'], ['edge', 'Proiez. − linea'], ['sea', 'Stagione']];
+function screenView(sport, m, plist) {
+  const F = S.scr || (S.scr = LS.get('scr', { l5: 0, l10: 0.6, vs: 0, sea: 0, dvp: 0, odds: 0, sort: 'l10' }));
+  const off = L_OFF[sport];
+  const fr = x => x ? x[0] / x[1] : null;
+  const rows = [];
+  for (const p of plist) {
+    if (!p.mk[m] || (p.st && /^(out|assente)/i.test(p.st))) continue;
+    const L = lineFor(sport, p, m);
+    if (F.odds && !(L.src && L.src !== 'manuale' && L.over)) continue;
+    const ht = hitTable(sport, p, m, L.line, 'over');
+    const v = { l5: fr(ht.l5), l10: fr(ht.l10), vs: ht.vs && ht.vs[1] >= 2 ? fr(ht.vs) : null, sea: fr(ht.sea) };
+    let ok = true;
+    for (const k of Object.keys(SCR_OPTS)) if (F[k] && !(v[k] != null && v[k] >= F[k] - 1e-9)) ok = false;
+    const dv = dvpRank(sport, p.o, m, p.pos);
+    if (F.dvp && !(dv && dv.r > dv.n * 2 / 3)) ok = false;
+    if (!ok) continue;
+    const vsRows = withM(sport, m, gamesOf(sport, p)).filter(r => r[1] === oppKey(p)).slice(0, 10).map(r => marketValue(sport, m, r, off));
+    const e = evaluate(sport, p, m);
+    rows.push({ p, e, v, vsAvg: vsRows.length ? vsRows.reduce((a, b) => a + b, 0) / vsRows.length : null, nVs: vsRows.length, edge: p.mk[m][0] - Number(L.line) });
+  }
+  const key = F.sort || 'l10';
+  const val = r => key === 'vsAvg' ? (r.vsAvg ?? -1) : key === 'edge' ? r.edge : (r.v[key] ?? -1);
+  rows.sort((a, b) => val(b) - val(a) || (b.v.l10 ?? 0) - (a.v.l10 ?? 0));
+  const chip = (k, x, lab) => `<button class="chip ${F[k] === x ? 'on' : ''}" data-act="scr" data-k="${k}" data-v="${x}">${lab}</button>`;
+  const ctrl = `<div class="fpanel">
+    ${Object.entries(SCR_OPTS).map(([k, [lab, opts]]) => `<div class="frow"><span class="small muted">${lab}</span>${opts.map(x => chip(k, x, x ? '≥ ' + Math.round(x * 100) + '%' : 'Tutti')).join('')}</div>`).join('')}
+    <div class="frow"><span class="small muted">Altro</span>${sport === 'nba' ? chip('dvp', F.dvp ? 0 : 1, 'Difesa debole (DvP 21°-30°)').replace('chip ', `chip ${F.dvp ? 'on' : ''} `).replace(' on on', ' on') : ''}${chip('odds', F.odds ? 0 : 1, 'Solo con quota').replace('chip ', `chip ${F.odds ? 'on' : ''} `).replace(' on on', ' on')}</div>
+    <div class="frow"><span class="small muted">Ordina</span>${SCR_SORT.map(([k, l]) => `<button class="chip ${key === k ? 'on' : ''}" data-act="scrSort" data-v="${k}">${l}</button>`).join('')}</div></div>`;
+  const shown = rows.slice(0, 50);
+  const list = shown.map(r => playerRow(sport, r.p, m, r.e, false).replace('</a>', r.nVs ? `<div class="tiny muted" style="margin-top:-2px">vs ${esc(r.p.o)}: media ${r.vsAvg.toFixed(1)} in ${r.nVs} partite · linea ${r.e.line}</div></a>` : '</a>')).join('');
+  return `${ctrl}<div class="row between"><span class="small muted">${rows.length} giocatori trovati</span>${rows.length > 50 ? '<span class="tiny muted">mostro i primi 50</span>' : ''}</div>
+    ${list || '<div class="empty">Nessun giocatore con questi filtri: prova ad allentarne uno.</div>'}`;
+}
 function rankThresholds(sport, m, rows) {
   if (BERNOULLI.has(m)) return [];
   const pre = (RANK_T[sport] || {})[m];
@@ -2292,7 +2332,15 @@ function viewPlayers(q) {
   if (S.game && !games.some(g => g[0] === S.game)) S.game = '';
   let rows = all.filter(p => (!S.game || p.g === S.game) && (!toks.length || toks.every(t => normTxt(p.n + ' ' + p.t + ' ' + p.o).includes(t))))
     .map(p => { const mm = p.mk[m] ? m : mkList(sport, p)[0][0]; return { p, mm, e: evaluate(sport, p, mm) }; });
-  const viewSeg = `<div class="seg small">${[['schede', 'Schede'], ['classifica', 'Classifica']].map(([k, l]) => `<button class="${(S.plView || 'schede') === k ? 'on' : ''}" data-act="plView" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const viewSeg = `<div class="seg small">${[['schede', 'Schede'], ['filtri', '🔎 Filtri'], ['classifica', 'Classifica']].map(([k, l]) => `<button class="${(S.plView || 'schede') === k ? 'on' : ''}" data-act="plView" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (S.plView === 'filtri') {
+    const R = screenView(sport, m, all.filter(p => !S.game || p.g === S.game));
+    return header('Prop giocatori', 'Cerca con i filtri', null, `<div class="row">${searchBtn()}</div>`) + `<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">
+    ${segHtml}${viewSeg}
+    <div class="chips">${MARKETS[sport].map(([k, l]) => `<button class="chip ${k === m ? 'on' : ''}" data-act="market" data-v="${k}">${l}</button>`).join('')}</div>
+    ${gameStrip(sport, games)}</div></header>
+    <main>${R}${updatedLine()}</main>`;
+  }
   if (S.plView === 'classifica' && !toks.length) {
     const R = rankView(sport, m, all.filter(p => !S.game || p.g === S.game));
     return header('Prop giocatori', 'Classifica per categoria', null, `<div class="row"><a class="iconbtn" href="#/incolla" aria-label="Incolla quote">${ICON_PASTE}</a>${searchBtn()}</div>`) + `<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">
@@ -3485,6 +3533,8 @@ function handle(act, el) {
     case 'theme': LS.set('theme', v); applyTheme(v); break;
     case 'onlyValue': S.onlyValue = v === '1'; break;
     case 'plView': S.plView = v; break;
+    case 'scr': S.scr = Object.assign({}, S.scr, { [el.dataset.k]: +v }); LS.set('scr', S.scr); break;
+    case 'scrSort': S.scr = Object.assign({}, S.scr, { sort: v }); LS.set('scr', S.scr); break;
     case 'gView': S.gView = v; break;
     case 'gamePick': S.game = v; S.limit = 0; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); break;
     case 'pWin': S.pWin = v; break;
