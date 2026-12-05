@@ -1,0 +1,531 @@
+{
+ "t": "2026-12-05T11:06:14",
+ "sample": {
+  "book": "betmgm",
+  "markets": [
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "Over",
+      "description": "Cedric Coward",
+      "price": -120,
+      "point": 3.5,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-05T07:51:42.187261Z",
+      "last_seen_at": "2026-12-05T11:04:44.826740Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1642907",
+      "player_team": "MEM Grizzlies",
+      "side": null
+     },
+     {
+      "name": "Under",
+      "description": "Cedric Coward",
+      "price": -111,
+      "point": 3.5,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-05T07:51:42.187261Z",
+      "last_seen_at": "2026-12-05T11:04:44.826740Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1642907",
+      "player_team": "MEM Grizzlies",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "10+ Assists",
+      "description": "Cedric Coward",
+      "price": 1900,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-04T21:45:44.495608Z",
+      "last_seen_at": "2026-12-05T11:04:44.826740Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1642907",
+      "player_team": "MEM Grizzlies",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "3+ Assists",
+      "description": "Cedric Coward",
+      "price": -325,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-05T05:31:25.107329Z",
+      "last_seen_at": "2026-12-05T11:04:44.826740Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1642907",
+      "player_team": "MEM Grizzlies",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "5+ Assists",
+      "description": "Cedric Coward",
+      "price": 155,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-05T10:34:44.921862Z",
+      "last_seen_at": "2026-12-05T11:04:44.826740Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1642907",
+      "player_team": "MEM Grizzlies",
+      "side": null
+     }
+    ]
+   }
+  ]
+ },
+ "nba_game": "401909452",
+ "nba_rows": [
+  [
+   "Ausar Thompson",
+   "ast",
+   5.5,
+   1.99,
+   2.0,
+   "William Hill IT",
+   0.481,
+   25
+  ],
+  [
+   "Daniss Jenkins",
+   "ast",
+   5.5,
+   2.34,
+   2.0,
+   "William Hill IT",
+   0.4194,
+   18
+  ],
+  [
+   "Derrick White",
+   "ast",
+   3.5,
+   1.599,
+   2.38,
+   "William Hill IT",
+   0.5744,
+   23
+  ],
+  [
+   "Duncan Robinson",
+   "ast",
+   1.5,
+   1.581,
+   2.5,
+   "William Hill IT",
+   0.5867,
+   23
+  ],
+  [
+   "Jayson Tatum",
+   "ast",
+   6.5,
+   1.758,
+   2.0,
+   "William Hill IT",
+   0.5,
+   22
+  ],
+  [
+   "Neemias Queta",
+   "ast",
+   1.5,
+   1.592,
+   2.35,
+   "William Hill IT",
+   0.572,
+   22
+  ],
+  [
+   "Paul George",
+   "ast",
+   3.5,
+   2.04,
+   2.0,
+   "William Hill IT",
+   0.4615,
+   27
+  ],
+  [
+   "Payton Pritchard",
+   "ast",
+   3.5,
+   1.84,
+   2.08,
+   "William Hill IT",
+   0.5203,
+   25
+  ],
+  [
+   "Ausar Thompson",
+   "pts",
+   10.5,
+   1.847,
+   2.02,
+   "William Hill IT",
+   0.5102,
+   17
+  ],
+  [
+   "Daniss Jenkins",
+   "pts",
+   14.5,
+   1.862,
+   2.0,
+   "William Hill IT",
+   0.5,
+   27
+  ],
+  [
+   "Derrick White",
+   "pts",
+   11.5,
+   1.781,
+   2.02,
+   "William Hill IT",
+   0.5259,
+   18
+  ],
+  [
+   "Duncan Robinson",
+   "pts",
+   12.5,
+   1.901,
+   2.0,
+   "William Hill IT",
+   0.5,
+   17
+  ],
+  [
+   "Jayson Tatum",
+   "pts",
+   26.5,
+   1.862,
+   2.0,
+   "William Hill IT",
+   0.4923,
+   17
+  ],
+  [
+   "John Collins",
+   "pts",
+   10.5,
+   1.752,
+   2.04,
+   "William Hill IT",
+   0.5112,
+   19
+  ],
+  [
+   "Neemias Queta",
+   "pts",
+   9.5,
+   1.909,
+   2.0,
+   "William Hill IT",
+   0.4797,
+   20
+  ],
+  [
+   "Paul George",
+   "pts",
+   17.5,
+   1.901,
+   2.02,
+   "William Hill IT",
+   0.5,
+   23
+  ],
+  [
+   "Payton Pritchard",
+   "pts",
+   12.5,
+   1.862,
+   2.0,
+   "William Hill IT",
+   0.4917,
+   22
+  ],
+  [
+   "Ausar Thompson",
+   "pa",
+   16.5,
+   1.877,
+   2.0,
+   "William Hill IT",
+   0.5,
+   16
+  ],
+  [
+   "Daniss Jenkins",
+   "pa",
+   19.5,
+   1.833,
+   2.0,
+   "William Hill IT",
+   0.5163,
+   17
+  ],
+  [
+   "Derrick White",
+   "pa",
+   16.5,
+   1.952,
+   2.0,
+   "William Hill IT",
+   0.4797,
+   16
+  ],
+  [
+   "Duncan Robinson",
+   "pa",
+   14.5,
+   1.84,
+   2.0,
+   "William Hill IT",
+   0.5041,
+   17
+  ],
+  [
+   "Jayson Tatum",
+   "pa",
+   32.5,
+   1.8,
+   2.0,
+   "Snai",
+   0.5152,
+   11
+  ],
+  [
+   "Neemias Queta",
+   "pa",
+   11.5,
+   1.962,
+   1.833,
+   "William Hill IT",
+   0.4836,
+   12
+  ],
+  [
+   "Paul George",
+   "pa",
+   20.5,
+   1.833,
+   2.02,
+   "William Hill IT",
+   0.5194,
+   11
+  ],
+  [
+   "Payton Pritchard",
+   "pa",
+   16.5,
+   1.926,
+   2.0,
+   "William Hill IT",
+   0.4878,
+   14
+  ],
+  [
+   "Ausar Thompson",
+   "pr",
+   18.5,
+   1.877,
+   2.0,
+   "William Hill IT",
+   0.5,
+   16
+  ],
+  [
+   "Daniss Jenkins",
+   "pr",
+   18.5,
+   1.82,
+   2.0,
+   "William Hill IT",
+   0.5102,
+   16
+  ],
+  [
+   "Derrick White",
+   "pr",
+   15.5,
+   1.971,
+   2.0,
+   "William Hill IT",
+   0.4797,
+   16
+  ],
+  [
+   "Duncan Robinson",
+   "pr",
+   14.5,
+   1.833,
+   2.0,
+   "William Hill IT",
+   0.5102,
+   17
+  ],
+  [
+   "Jayson Tatum",
+   "pr",
+   34.5,
+   1.862,
+   2.0,
+   "William Hill IT",
+   0.4972,
+   16
+  ],
+  [
+   "John Collins",
+   "pr",
+   16.5,
+   1.901,
+   2.0,
+   "William Hill IT",
+   0.4898,
+   15
+  ],
+  [
+   "Neemias Queta",
+   "pr",
+   15.5,
+   1.833,
+   2.0,
+   "William Hill IT",
+   0.5102,
+   15
+  ],
+  [
+   "Paul George",
+   "pr",
+   22.5,
+   1.901,
+   2.02,
+   "William Hill IT",
+   0.5,
+   18
+  ],
+  [
+   "Payton Pritchard",
+   "pr",
+   15.5,
+   1.901,
+   2.0,
+   "William Hill IT",
+   0.4886,
+   13
+  ],
+  [
+   "Ausar Thompson",
+   "pra",
+   24.5,
+   1.971,
+   2.0,
+   "William Hill IT",
+   0.4861,
+   20
+  ],
+  [
+   "Daniss Jenkins",
+   "pra",
+   24.5,
+   2.0,
+   2.0,
+   "William Hill IT",
+   0.4771,
+   17
+  ],
+  [
+   "Derrick White",
+   "pra",
+   19.5,
+   1.909,
+   2.0,
+   "William Hill IT",
+   0.4898,
+   23
+  ],
+  [
+   "Duncan Robinson",
+   "pra",
+   16.5,
+   1.813,
+   2.0,
+   "William Hill IT",
+   0.5124,
+   20
+  ],
+  [
+   "Jayson Tatum",
+   "pra",
+   41.5,
+   1.862,
+   2.0,
+   "William Hill IT",
+   0.4917,
+   15
+  ],
+  [
+   "Neemias Queta",
+   "pra",
+   17.5,
+   1.833,
+   2.02,
+   "William Hill IT",
+   0.5102,
+   15
+  ]
+ ]
+}
