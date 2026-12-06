@@ -1,0 +1,531 @@
+{
+ "t": "2026-12-06T17:05:37",
+ "sample": {
+  "book": "betmgm",
+  "markets": [
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "Over",
+      "description": "Alperen Sengun",
+      "price": -120,
+      "point": 6.5,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-06T11:09:54.534873Z",
+      "last_seen_at": "2026-12-06T17:02:13.961716Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630578",
+      "player_team": "Houston Rockets",
+      "side": null
+     },
+     {
+      "name": "Under",
+      "description": "Alperen Sengun",
+      "price": -110,
+      "point": 6.5,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-06T14:51:17.721451Z",
+      "last_seen_at": "2026-12-06T17:02:13.961716Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630578",
+      "player_team": "Houston Rockets",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "10+ Assists",
+      "description": "Alperen Sengun",
+      "price": 450,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-06T14:49:14.710225Z",
+      "last_seen_at": "2026-12-06T17:02:13.961716Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630578",
+      "player_team": "Houston Rockets",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "13+ Assists",
+      "description": "Alperen Sengun",
+      "price": 1700,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-06T11:09:54.534873Z",
+      "last_seen_at": "2026-12-06T17:02:13.961716Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630578",
+      "player_team": "Houston Rockets",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "15+ Assists",
+      "description": "Alperen Sengun",
+      "price": 1900,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-06T11:09:54.534873Z",
+      "last_seen_at": "2026-12-06T17:02:13.961716Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630578",
+      "player_team": "Houston Rockets",
+      "side": null
+     }
+    ]
+   }
+  ]
+ },
+ "nba_game": "401937101",
+ "nba_rows": [
+  [
+   "Ajay Mitchell",
+   "ast",
+   3.5,
+   1.752,
+   2.3,
+   "William Hill IT",
+   0.5387,
+   28
+  ],
+  [
+   "Bennett Stirtz",
+   "ast",
+   1.5,
+   1.641,
+   2.37,
+   "William Hill IT",
+   0.549,
+   23
+  ],
+  [
+   "Isaiah Hartenstein",
+   "ast",
+   3.5,
+   1.952,
+   2.0,
+   "William Hill IT",
+   0.4918,
+   28
+  ],
+  [
+   "Jared McCain",
+   "ast",
+   1.5,
+   2.23,
+   2.0,
+   "William Hill IT",
+   0.4248,
+   21
+  ],
+  [
+   "Kenrich Williams",
+   "ast",
+   1.5,
+   1.769,
+   2.0,
+   "William Hill IT",
+   0.5109,
+   24
+  ],
+  [
+   "Shai Gilgeous-Alexander",
+   "ast",
+   6.5,
+   2.08,
+   2.0,
+   "William Hill IT",
+   0.4534,
+   22
+  ],
+  [
+   "Ajay Mitchell",
+   "pts",
+   17.5,
+   1.901,
+   2.0,
+   "William Hill IT",
+   0.4878,
+   25
+  ],
+  [
+   "Bennett Stirtz",
+   "pts",
+   8.5,
+   1.909,
+   2.0,
+   "William Hill IT",
+   0.4849,
+   21
+  ],
+  [
+   "Isaiah Hartenstein",
+   "pts",
+   7.5,
+   1.781,
+   2.25,
+   "William Hill IT",
+   0.5141,
+   25
+  ],
+  [
+   "Jared McCain",
+   "pts",
+   13.5,
+   1.862,
+   2.01,
+   "William Hill IT",
+   0.5,
+   24
+  ],
+  [
+   "Kenrich Williams",
+   "pts",
+   8.5,
+   1.99,
+   2.0,
+   "William Hill IT",
+   0.4905,
+   22
+  ],
+  [
+   "Shai Gilgeous-Alexander",
+   "pts",
+   30.5,
+   1.84,
+   2.13,
+   "William Hill IT",
+   0.5064,
+   24
+  ],
+  [
+   "Ajay Mitchell",
+   "pa",
+   21.5,
+   1.901,
+   2.0,
+   "William Hill IT",
+   0.4905,
+   17
+  ],
+  [
+   "Bennett Stirtz",
+   "pa",
+   10.5,
+   1.877,
+   2.0,
+   "William Hill IT",
+   0.4821,
+   15
+  ],
+  [
+   "Isaiah Hartenstein",
+   "pa",
+   11.5,
+   1.943,
+   2.05,
+   "William Hill IT",
+   0.4898,
+   19
+  ],
+  [
+   "Jared McCain",
+   "pa",
+   14.5,
+   1.758,
+   1.971,
+   "William Hill IT",
+   0.5147,
+   12
+  ],
+  [
+   "Kenrich Williams",
+   "pa",
+   10.5,
+   1.8,
+   2.0,
+   "Lottomatica",
+   0.4809,
+   16
+  ],
+  [
+   "Shai Gilgeous-Alexander",
+   "pa",
+   37.5,
+   1.901,
+   2.0,
+   "William Hill IT",
+   0.4906,
+   15
+  ],
+  [
+   "Ajay Mitchell",
+   "pr",
+   21.5,
+   1.877,
+   2.0,
+   "William Hill IT",
+   0.4898,
+   14
+  ],
+  [
+   "Bennett Stirtz",
+   "pr",
+   10.5,
+   1.84,
+   2.0,
+   "William Hill IT",
+   0.5,
+   15
+  ],
+  [
+   "Isaiah Hartenstein",
+   "pr",
+   18.5,
+   1.962,
+   2.01,
+   "William Hill IT",
+   0.4787,
+   18
+  ],
+  [
+   "Jared McCain",
+   "pr",
+   16.5,
+   1.833,
+   2.0,
+   "William Hill IT",
+   0.5,
+   17
+  ],
+  [
+   "Kenrich Williams",
+   "pr",
+   12.5,
+   1.901,
+   2.0,
+   "William Hill IT",
+   0.5,
+   18
+  ],
+  [
+   "Shai Gilgeous-Alexander",
+   "pr",
+   35.5,
+   1.917,
+   2.0,
+   "William Hill IT",
+   0.4941,
+   14
+  ],
+  [
+   "Ajay Mitchell",
+   "pra",
+   25.5,
+   1.917,
+   2.0,
+   "William Hill IT",
+   0.4898,
+   16
+  ],
+  [
+   "Bennett Stirtz",
+   "pra",
+   12.5,
+   1.84,
+   2.02,
+   "William Hill IT",
+   0.5,
+   19
+  ],
+  [
+   "Isaiah Hartenstein",
+   "pra",
+   21.5,
+   1.813,
+   2.0,
+   "William Hill IT",
+   0.5102,
+   19
+  ],
+  [
+   "Jared McCain",
+   "pra",
+   18.5,
+   1.926,
+   2.0,
+   "William Hill IT",
+   0.4815,
+   12
+  ],
+  [
+   "Kenrich Williams",
+   "pra",
+   14.5,
+   1.971,
+   2.0,
+   "William Hill IT",
+   0.4905,
+   19
+  ],
+  [
+   "Shai Gilgeous-Alexander",
+   "pra",
+   41.5,
+   1.833,
+   2.0,
+   "William Hill IT",
+   0.5,
+   19
+  ],
+  [
+   "Ajay Mitchell",
+   "reb",
+   3.5,
+   1.752,
+   2.05,
+   "William Hill IT",
+   0.5203,
+   25
+  ],
+  [
+   "Bennett Stirtz",
+   "reb",
+   2.5,
+   2.43,
+   2.0,
+   "William Hill IT",
+   0.3933,
+   16
+  ],
+  [
+   "Isaiah Hartenstein",
+   "reb",
+   10.5,
+   1.962,
+   2.04,
+   "William Hill IT",
+   0.473,
+   25
+  ],
+  [
+   "Jared McCain",
+   "reb",
+   2.5,
+   1.641,
+   2.2,
+   "William Hill IT",
+   0.5602,
+   24
+  ],
+  [
+   "Kenrich Williams",
+   "reb",
+   3.5,
+   1.658,
+   2.27,
+   "William Hill IT",
+   0.556,
+   17
+  ],
+  [
+   "Shai Gilgeous-Alexander",
+   "reb",
+   4.5,
+   2.12,
+   2.0,
+   "William Hill IT",
+   0.4377,
+   26
+  ],
+  [
+   "Ajay Mitchell",
+   "ra",
+   7.5,
+   1.84,
+   2.05,
+   "William Hill IT",
+   0.5045,
+   19
+  ],
+  [
+   "Bennett Stirtz",
+   "ra",
+   3.5,
+   1.641,
+   2.2,
+   "William Hill IT",
+   0.5582,
+   12
+  ],
+  [
+   "Isaiah Hartenstein",
+   "ra",
+   13.5,
+   1.787,
+   2.19,
+   "William Hill IT",
+   0.527,
+   19
+  ],
+  [
+   "Jared McCain",
+   "ra",
+   4.5,
+   2.05,
+   1.769,
+   "William Hill IT",
+   0.4615,
+   12
+  ]
+ ]
+}
