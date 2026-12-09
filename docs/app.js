@@ -212,6 +212,7 @@ const S = {
   data: null, results: null, error: null,
   sport: LS.get('sport', 'nba'),
   myLg: LS.get('myLg', []),
+  compact: LS.get('compact', false),
   market: LS.get('market', { nba: 'pts', soccer: 'sot', nfl: 'rec_yds', nhl: 'sog', mlb: 'h' }),
   slipMode: LS.get('slipMode', 'single'), multiStake: null, chTab: 'giorno',
   onlyValue: false, search: '', game: '', sort: 'valore',
@@ -240,6 +241,7 @@ const save = () => {
 const $ = sel => document.querySelector(sel);
 const ICON_FILTER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';
 const SCR = {};
+try { if (JSON.parse(localStorage.getItem('valore.compact') || 'false')) document.addEventListener('DOMContentLoaded', () => document.body.classList.add('compact')); } catch (e) { /* niente */ }
 // tema: 'dark' (predefinito), 'light' o 'auto' (segue il telefono); scelta salvata su questo telefono
 const applyTheme = t => { document.documentElement.dataset.theme = t || 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#F2F4F7' : '#0E1217'; };
 try { applyTheme(localStorage.getItem('valore.theme') ? JSON.parse(localStorage.getItem('valore.theme')) : 'dark'); } catch (e) { applyTheme('dark'); } // posizione di scorrimento di ogni pagina (vedi hashchange)
@@ -332,6 +334,30 @@ async function fetchData(name) {
 }
 /** Infortuni in tempo reale (NBA): all'apertura il telefono legge da ESPN la lista aggiornata delle partite
     delle prossime ore, senza aspettare il giro del server. Lo stato del giocatore (Out, Day-To-Day...) si aggiorna. */
+/** Formazioni ufficiali (calcio): per le partite che iniziano entro 2 ore il telefono legge da ESPN chi e' titolare.
+    Le prop di chi va in panchina spariscono dalle proposte; nelle schede compare "Titolare ✓" o "In panchina". */
+async function liveLineups() {
+  const now = Date.now();
+  const ms = ((S.data.soccer || {}).matches || []).filter(m => { const t = new Date(m.t).getTime(); return t - now < 2 * 3600000 && t - now > -1 * 3600000; });
+  if (!ms.length) return;
+  const byId = {};
+  for (const p of (S.data.soccer.players || [])) (byId[p.id] = byId[p.id] || []).push(p);
+  let changed = 0;
+  await Promise.all(ms.slice(0, 15).map(async m => {
+    try {
+      const j = await fetch(ESPN + 'soccer/' + m.lg + '/summary?event=' + m.id).then(r => r.json());
+      for (const tm of j.rosters || []) {
+        const ro = tm.roster || [];
+        if (!ro.some(x => x.starter)) continue;
+        for (const x of ro) {
+          const id = String((x.athlete || {}).id || '');
+          for (const p of byId[id] || []) if (p.g === m.id) { p.lu = 1; p.ps = x.starter ? 1 : 0.05; changed++; }
+        }
+      }
+    } catch (e) { /* rete assente */ }
+  }));
+  if (changed) { S.ver = (S.ver || 0) + 1; render(); }
+}
 async function liveInjuries() {
   const now = Date.now();
   const games = ((S.data.nba || {}).games || []).filter(g => { const t = new Date(g.t).getTime(); return t - now < 16 * 3600000 && t - now > -3 * 3600000; });
@@ -371,6 +397,7 @@ async function load() {
     pruneFavs();
     startLive();
     liveInjuries();
+    liveLineups();
   } catch (e) {
     S.error = 'Dati non ancora disponibili. Il primo aggiornamento automatico crea i dati dell\'app: controlla la scheda Actions su GitHub.';
   }
@@ -984,6 +1011,7 @@ function render(opts) {
   else if (parts[0] === 'chicche') html = viewChicche();
   else if (parts[0] === 'preferiti') html = viewFavs();
   else if (parts[0] === 'stato') html = viewStato();
+  else if (parts[0] === 'squadra') html = viewTeam(parts[1], parts[2]);
   else if (parts[0] === 'partite') html = viewGames();
   else html = viewHome();
   // mentre si scrive in un campo di ricerca si aggiorna solo l'elenco: il campo (e la tastiera) restano dove sono
@@ -1355,7 +1383,8 @@ function todayPicks() {
       if (!inWin(g.t) || (S.live[g.id] && S.live[g.id].st === 'in')) continue;
       const b = bestTm(sp, g);
       if (!b) continue;
-      out.push({ g: g.id, e: b.e, q: b.q, p: b.p, pick: b.lab, t: g.t, title: sp === 'soccer' ? `${g.h} – ${g.a}` : `${g.an} @ ${g.hn}`,
+      out.push({ sel: { sport: sp, g: g.id, pid: null, m: 'tm', side: b.k, line: null, odds: b.q, p: b.p, push: 0, label: b.lab, ctx: sp === 'soccer' ? `${g.h} – ${g.a}` : `${g.an} @ ${g.hn}` },
+        g: g.id, e: b.e, q: b.q, p: b.p, pick: b.lab, t: g.t, title: sp === 'soccer' ? `${g.h} – ${g.a}` : `${g.an} @ ${g.hn}`,
         ctx: (sp === 'soccer' ? (leagues[g.lg] || 'Calcio') : SPORT_LABEL[sp]), href: sp === 'soccer' ? `#/partita/${esc(g.id)}` : `#/gara/${sp}/${esc(g.id)}` });
     }
   }
@@ -1369,7 +1398,8 @@ function todayPicks() {
         const e = evaluate(sp, p, m);
         if (!(e.ev !== null && e.ev > 0 && e.ok)) continue;
         if (!realMk(sp, p, m, e.line)) continue;
-        out.push({ g: p.g, e: e.ev, q: e.odds, p: e.p, pick: `${e.side === 'under' ? 'Under' : 'Over'} ${e.line} ${mkLabel(sp, m)}`, t: gT[p.g], title: p.n,
+        out.push({ sel: { sport: sp, g: p.g, pid: p.id, m, side: e.side, line: e.line, odds: e.odds, p: e.p, push: e.push || 0, label: `${p.n} ${e.side === 'under' ? 'Under' : 'Over'} ${e.line} ${mkLabel(sp, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sp]} · ${p.t} vs ${p.o}` },
+          g: p.g, e: e.ev, q: e.odds, p: e.p, pick: `${e.side === 'under' ? 'Under' : 'Over'} ${e.line} ${mkLabel(sp, m)}`, t: gT[p.g], title: p.n,
           ctx: `${sp === 'soccer' ? ((leagues[p.lg]) || 'Calcio') : SPORT_LABEL[sp]} · ${p.t} vs ${p.o}`, href: `#/g/${sp}/${esc(p.id)}/${esc(p.g)}?m=${m}`, ph: { sp, p } });
       }
     }
@@ -1383,6 +1413,48 @@ function todayPicks() {
     if ((perG[x.g] || 0) >= 2 || (x.ph && seenP.has(pk))) return false;
     perG[x.g] = (perG[x.g] || 0) + 1; seenP.add(pk); return true;
   });
+}
+/** Multipla automatica: dalle giocate con valore di oggi, una per partita, le piu' probabili fino alla quota scelta */
+function autoMulti(picks, target) {
+  const pool = picks.filter(x => x.sel && x.q >= 1.25 && x.p >= 0.5).slice().sort((a, b) => b.p - a.p);
+  const used = new Set(), legs = [];
+  let q = 1;
+  for (const x of pool) {
+    if (used.has(x.g)) continue;
+    legs.push(x); used.add(x.g); q *= x.q;
+    if (q >= target || legs.length >= 6) break;
+  }
+  return q >= target * 0.92 && legs.length >= 2 ? { legs, q, p: legs.reduce((a, x) => a * x.p, 1) } : null;
+}
+function autoMultiCard(picks) {
+  const T = S.multiT || 3;
+  const M = autoMulti(picks, T);
+  S.autoMulti = M;
+  return `<div class="row between" style="margin-top:6px"><h2>🎯 Multipla automatica</h2></div>
+    <div class="card" style="gap:8px"><div class="frow"><span class="small muted">Quota</span>${[2, 3, 5, 8].map(t => `<button class="chip ${T === t ? 'on' : ''}" data-act="multiT" data-v="${t}">~${t.toFixed(2)}</button>`).join('')}</div>
+    ${M ? `${M.legs.map(x => `<a class="row between" href="${x.href}" style="gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(x.title)}</b> · <span style="color:var(--accent)">${esc(x.pick)}</span></span><span class="mono small b">${x.q.toFixed(2)}</span></a>`).join('')}
+      <div class="row between"><span class="small">Quota totale <b class="mono">${M.q.toFixed(2)}</b> · probabilità <b>${pct(M.p)}</b></span><button class="btn small" data-act="multiAdd">In schedina</button></div>
+      <p class="note" style="margin:0">Una giocata per partita (niente esiti collegati), le più probabili tra quelle con valore.</p>`
+      : '<p class="note" style="margin:0">Non ci sono abbastanza giocate con valore oggi per arrivare a questa quota.</p>'}</div>`;
+}
+/** Pagina squadra: medie in casa e in trasferta (ultime 10) e ultime partite */
+function viewTeam(sport, tid) {
+  const T = ((S.data.teams || {})[sport] || {})[tid];
+  if (!T) return header('Squadra', SPORT_LABEL[sport] || '', 'javascript:history.back()') + '</header><main><div class="empty">Statistiche non disponibili per questa squadra.</div></main>';
+  const soc = sport === 'soccer';
+  const lg = soc ? teamLogo('soccer', tid) : '';
+  const f = x => x == null ? '—' : (+x).toFixed(soc ? 2 : 1);
+  const blk = (lab, d) => !d ? '' : `<div class="card" style="gap:8px"><div class="row between"><b>${lab}</b><span class="small muted">ultime ${d.n} · ${d.w}V ${soc ? d.d + 'N ' : ''}${d.n - d.w - d.d}P</span></div>
+    <div class="grid3"><div class="kv"><span>${soc ? 'Gol fatti' : 'Punti fatti'}</span><span>${f(d.gf)}</span></div><div class="kv"><span>${soc ? 'Gol subiti' : 'Punti subiti'}</span><span>${f(d.ga)}</span></div>
+      ${soc ? `<div class="kv"><span>Over 2.5</span><span>${d.o25}/${d.n}</span></div><div class="kv"><span>Goal</span><span>${d.gg}/${d.n}</span></div>
+      <div class="kv"><span>Angoli fatti / subiti</span><span>${f(d.cf)} / ${f(d.ca)}</span></div><div class="kv"><span>Cartellini fatti / subiti</span><span>${f(d.kf)} / ${f(d.ka)}</span></div>` : `<div class="kv"><span>Totale medio</span><span>${d.gf != null && d.ga != null ? (d.gf + d.ga).toFixed(1) : '—'}</span></div>`}</div></div>`;
+  const last = (T.last || []).map(([d, o, h, gf, ga]) => { const r = gf > ga ? 'w' : gf < ga ? 'l' : 'd'; return `<div class="row between" style="padding:7px 0;border-top:1px solid var(--line);gap:8px">
+    <span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span class="muted">${esc(fmtDate(d))}</span> · ${h ? 'vs' : '@'} ${esc(o)}</span>
+    <span class="row" style="gap:8px"><b class="mono">${gf}–${ga}</b><span class="fdots"><i class="${r}"></i></span></span></div>`; }).join('');
+  return header(T.n, SPORT_LABEL[sport] || '', 'javascript:history.back()', '', 'slim') + `</header><main>
+    <div class="card mhero" style="grid-template-columns:1fr"><div class="mh-t"><span class="mh-logo">${teamBadge(T.n, lg)}</span><b style="font-size:17px">${esc(T.n)}</b></div></div>
+    ${blk('🏠 In casa', T.home)}${blk('✈️ In trasferta', T.away)}
+    ${last ? `<div class="card" style="gap:0"><div class="kicker" style="padding-bottom:4px">Ultime partite</div>${last}</div>` : ''}${updatedLine()}</main>`;
 }
 function viewHome() {
   ensureHist();
@@ -1413,6 +1485,7 @@ function viewHome() {
       ${sec('🔥 Migliori giocate di oggi', picks.length ? `<span class="small muted">${picks.length} con valore</span>` : '')}
       ${top.length ? top.map(pickRow).join('') + (picks.length > 5 ? `<button class="btn ghost small" data-act="homeMore">${S.homeMore ? 'Mostra meno' : 'Mostra altre ' + Math.min(10, picks.length - 5)}</button>` : '')
         : `<div class="empty">Nessuna giocata con valore per oggi con lo stile «${ST().label}»: servono le quote dei bookmaker (arrivano fino a 48 ore prima).</div>`}
+      ${autoMultiCard(picks)}
       ${live ? sec('<span style="color:var(--live)">●</span> In corso') + live : ''}
       ${ch.length ? sec('⭐ Chicche del giorno', '<a class="small acc" href="#/chicche">Tutte ›</a>') + ch.map(c => `<a class="prow" href="${c.href}"><span class="prow-ic">★</span>
         <span class="prow-tx"><span class="tiny muted">${esc(c.ctx)}</span><span class="b">${esc(c.title)}</span><span class="small" style="color:var(--accent);font-weight:700">${esc(c.pick)}</span></span>
@@ -1444,6 +1517,24 @@ function lgPanel() {
     <div class="row" style="gap:8px"><button class="btn ghost small" style="flex:1" data-act="lgAll" data-v="">Tutti</button><button class="btn ghost small" style="flex:1" data-act="lgAll" data-v="top">Solo i principali</button><button class="btn small" style="flex:1" data-act="lgPanel">Fatto</button></div></div>`;
 }
 /** Intestazione grande della partita: stemmi, nomi, forma; al centro orario o punteggio live */
+/** Andamento delle quote 1X2 da quando sono uscite (una linea per esito) */
+function oddsChart(m) {
+  const H = m.oh;
+  if (!H || H.length < 2) return '';
+  const W = 320, Ht = 110, pad = 6;
+  const vals = H.flatMap(r => r.slice(1));
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = Math.max(0.05, hi - lo);
+  const x = i => pad + i * (W - 2 * pad - 60) / (H.length - 1);
+  const y = v => pad + (hi - v) / span * (Ht - 2 * pad);
+  const cols = ['var(--model)', 'var(--muted)', 'var(--book)'];
+  const lines = [0, 1, 2].map(j => `<polyline fill="none" stroke="${cols[j]}" stroke-width="2" stroke-linejoin="round" points="${H.map((r, i) => x(i).toFixed(1) + ',' + y(r[j + 1]).toFixed(1)).join(' ')}"/>
+    <text x="${W - 56}" y="${(y(H[H.length - 1][j + 1]) + 4).toFixed(1)}" fill="${cols[j]}" font-size="11" font-weight="700" font-family="JetBrains Mono,monospace">${['1', 'X', '2'][j]} ${H[H.length - 1][j + 1].toFixed(2)}</text>`).join('');
+  const t0 = H[0][0], t1 = H[H.length - 1][0];
+  const lab = t => t.slice(3, 5) + '/' + t.slice(0, 2) + ' ' + t.slice(6);
+  return `<div class="card" style="gap:6px"><div class="row between"><span class="kicker">Andamento quote 1X2</span><span class="tiny muted">${H.length} variazioni</span></div>
+    <svg viewBox="0 0 ${W} ${Ht}" width="100%" height="${Ht}" role="img" aria-label="Andamento delle quote">${lines}</svg>
+    <div class="row between tiny muted"><span>${esc(lab(t0))}</span><span>${esc(lab(t1))} (UTC)</span></div></div>`;
+}
 function matchHero(sport, m) {
   const L = S.live[m.id];
   const soc = sport === 'soccer';
@@ -1452,7 +1543,8 @@ function matchHero(sport, m) {
   const [left, right] = soc ? [H, A] : [A, H];
   const live = L && (L.st === 'in' || L.st === 'post');
   const sc = live ? (soc ? `${L.hs} – ${L.as}` : `${L.as} – ${L.hs}`) : '';
-  const side = t => `<div class="mh-t"><span class="mh-logo">${teamBadge(t.n, t.lg)}</span><b>${esc(t.n)}</b>${formDotsR(t.f)}</div>`;
+  const tidOf = t => t === H ? m.hi : m.ai;
+  const side = t => `<a class="mh-t" href="#/squadra/${sport}/${esc(tidOf(t) || '')}"><span class="mh-logo">${teamBadge(t.n, t.lg)}</span><b>${esc(t.n)}</b>${formDotsR(t.f)}<span class="tiny muted">Statistiche ›</span></a>`;
   const d = new Date(m.t);
   return `<div class="card mhero">${side(left)}<div class="mh-c">${live ? `<b class="mh-sc">${esc(sc)}</b><span class="${L.st === 'in' ? 'lv' : 'muted'}">${L.st === 'in' ? esc(L.clock || 'LIVE') : 'Finale'}</span>`
     : `<span class="muted small">${esc(fmtTime(m.t).replace(/ ?\d\d:\d\d$/, ''))}</span><b class="mh-sc">${isNaN(d) ? '' : esc((fmtTime(m.t).match(/\d\d:\d\d$/) || [''])[0])}</b>`}</div>${side(right)}</div>`;
@@ -1535,7 +1627,7 @@ function viewMatch(id) {
       <span class="row" style="gap:6px">${best > 0 ? `<span class="badge val">${sgn(best)}</span>` : ''}<small class="muted">${rs.length}</small><b class="chev">›</b></span></button>
       ${isOpen ? `<div class="accb">${rs.map(rowHtml).join('')}</div>` : ''}</div>`;
   }).join('');
-  const list = `<div class="card" style="gap:0"><div class="kicker" style="padding-bottom:4px">Mercati principali</div>${mainRows.map(rowHtml).join('')}</div>${acc}`;
+  const list = `${oddsChart(m)}<div class="card" style="gap:0"><div class="kicker" style="padding-bottom:4px">Mercati principali</div>${mainRows.map(rowHtml).join('')}</div>${acc}`;
   const info = `<div class="grid3">
       <div class="kv"><span>Gol attesi</span><span class="model">${m.lh.toFixed(2)} – ${m.la.toFixed(2)}</span></div>
       <div class="kv"><span>Angoli attesi</span><span class="model">${m.mk_c ? m.mk_c.toFixed(1) : '—'}</span></div>
@@ -2142,6 +2234,25 @@ function recapPicks() {
   }
   return out.sort((a, b) => b.t.localeCompare(a.t) || b.e - a.e);
 }
+/** Storico dei consigli negli ultimi 30 giorni, chiusi dal server con i risultati veri: bilancio per sport e mercato */
+function viewTrack() {
+  const T = (S.data.track || []).filter(x => x[6] === 'W' || x[6] === 'L');
+  if (!T.length) return '<div class="empty">Lo storico si riempie da adesso: ogni giocata con valore viene registrata prima del via e chiusa con il risultato. Torna tra qualche giorno.</div>';
+  const agg = list => { const n = list.length, w = list.filter(x => x[6] === 'W').length, pr = list.reduce((a, x) => a + (x[6] === 'W' ? x[3] - 1 : -1), 0), ex = list.reduce((a, x) => a + x[4], 0); return { n, w, pr, ex, roi: n ? pr / n : 0 }; };
+  const by = key => { const g = {}; for (const x of T) (g[key(x)] = g[key(x)] || []).push(x); return Object.entries(g).map(([k, l]) => [k, agg(l)]).sort((a, b) => b[1].n - a[1].n); };
+  const A = agg(T);
+  const col = r => r >= 0.03 ? 'var(--good)' : r <= -0.03 ? 'var(--bad2)' : 'var(--text)';
+  const table = (rows, h) => `<div class="trow head"><span>${h || 'Mercato'}</span><span>Giocate</span><span>Vinte</span><span>Rendim.</span></div>${rows.map(([k, a]) =>
+    `<div class="trow"><span class="nm">${esc(k)}</span><span>${a.n}</span><span>${a.w} <small class="muted">/${a.ex.toFixed(0)}</small></span><b style="color:${col(a.roi)}">${a.roi >= 0 ? '+' : ''}${(a.roi * 100).toFixed(0)}%</b></div>`).join('')}`;
+  return `<div class="card" style="gap:6px"><div class="grid3">
+      <div class="kv"><span>Giocate (30 gg)</span><span>${A.n}</span></div>
+      <div class="kv"><span>Vinte</span><span>${A.w} <small class="muted" style="font-size:11px">attese ${A.ex.toFixed(0)}</small></span></div>
+      <div class="kv"><span>Rendimento</span><span style="color:${col(A.roi)}">${A.roi >= 0 ? '+' : ''}${(A.roi * 100).toFixed(1)}%</span></div></div>
+      <p class="note" style="margin:0">Rendimento = guadagno medio per euro giocato (1 € su ogni giocata). «Attese» = quante ne avrebbe vinte il modello se fosse perfetto. Servono almeno 50-100 giocate per un mercato prima di fidarsi del numero.</p></div>
+    <div class="card" style="gap:0"><div class="kicker" style="padding-bottom:6px">Per sport</div>${table(by(x => SPORT_LABEL[x[1]] || x[1]), 'Sport')}</div>
+    <div class="card" style="gap:0"><div class="kicker" style="padding-bottom:6px">Per mercato</div>${table(by(x => x[2]))}</div>
+    <div class="card" style="gap:0"><div class="kicker" style="padding-bottom:6px">Per quota</div>${table(by(x => x[3] < 1.7 ? 'Sotto 1.70' : x[3] < 2.2 ? '1.70 – 2.20' : 'Sopra 2.20'), 'Quota')}</div>`;
+}
 function viewRecap() {
   const L = recapPicks();
   if (!L.length) return '<div class="empty">Nessuna giocata con valore nelle partite delle ultime 24 ore (oppure i dati non sono ancora stati salvati: la sezione si riempie dal prossimo aggiornamento).</div>';
@@ -2163,13 +2274,17 @@ function viewRecap() {
         <span class="tiny" style="color:var(--text2)">Quota <b class="mono">${x.q.toFixed(2)}</b> · modello ${pct(x.p)} · valore ${sgn(x.e)}</span></span>${badge(x.out)}</div></div>`).join('')}`;
 }
 function chSeg(tab, C) {
-  return `<div class="chips">${[['giorno', 'Oggi'], ['valore', 'Valore'], ['errori', 'Errori'], ['controllo', 'Controlla'], ['ieri', 'Ultime 24h']].map(([k, l]) =>
-    `<button class="chip ${tab === k ? 'on' : ''}" data-act="chTab" data-v="${k}">${l}${k === 'giorno' || k === 'ieri' ? '' : ' (' + C[k].length + ')'}</button>`).join('')}</div>`;
+  return `<div class="chips">${[['giorno', 'Oggi'], ['valore', 'Valore'], ['errori', 'Errori'], ['controllo', 'Controlla'], ['ieri', 'Ultime 24h'], ['storico', '30 giorni']].map(([k, l]) =>
+    `<button class="chip ${tab === k ? 'on' : ''}" data-act="chTab" data-v="${k}">${l}${['giorno', 'ieri', 'storico'].includes(k) ? '' : ' (' + C[k].length + ')'}</button>`).join('')}</div>`;
 }
 function viewChicche() {
   const C = buildChicche();
   const tab = S.chTab;
   const D = tab === 'giorno' ? buildDaily() : null;
+  if (tab === 'storico') {
+    return header('Chicche', 'Le occasioni del giorno') + `<div style="padding:0 16px">${chSeg(tab, C)}</div></header>
+      <main>${viewTrack()}${updatedLine()}</main>`;
+  }
   if (tab === 'ieri') {
     return header('Chicche', 'Le occasioni del giorno') + `<div style="padding:0 16px">${chSeg(tab, C)}</div></header>
       <main>${viewRecap()}${updatedLine()}</main>`;
@@ -2241,7 +2356,10 @@ function screenView(sport, m, plist) {
     <div class="frow"><span class="small muted">Ordina</span>${SCR_SORT.map(([k, l]) => `<button class="chip ${key === k ? 'on' : ''}" data-act="scrSort" data-v="${k}">${l}</button>`).join('')}</div></div>`;
   const shown = rows.slice(0, 50);
   const list = shown.map(r => playerRow(sport, r.p, m, r.e, false).replace('</a>', r.nVs ? `<div class="tiny muted" style="margin-top:-2px">vs ${esc(r.p.o)}: media ${r.vsAvg.toFixed(1)} in ${r.nVs} partite · linea ${r.e.line}</div></a>` : '</a>')).join('');
-  return `${ctrl}<div class="row between"><span class="small muted">${rows.length} giocatori trovati</span>${rows.length > 50 ? '<span class="tiny muted">mostro i primi 50</span>' : ''}</div>
+  const PR = LS.get('scrPresets', []);
+  const desc = `${mkLabel(sport, m)}${Object.entries(SCR_OPTS).filter(([k]) => F[k]).map(([k, [lab]]) => ` · ${lab}≥${Math.round(F[k] * 100)}`).join('')}${F.dvp ? ' · DvP' : ''}${F.odds ? ' · quota' : ''}`;
+  const presets = `<div class="frow"><span class="small muted">Salvati</span>${PR.map((x, i) => `<button class="chip" data-act="scrLoad" data-v="${i}">★ ${esc(x.d)}</button><button class="chip" style="padding:0 8px" data-act="scrDel" data-v="${i}" aria-label="Elimina">✕</button>`).join('')}<button class="chip" data-act="scrSave" data-k="${sport}" data-m="${m}" data-d="${esc(desc)}">+ Salva questa ricerca</button></div>`;
+  return `${presets}${ctrl}<div class="row between"><span class="small muted">${rows.length} giocatori trovati</span>${rows.length > 50 ? '<span class="tiny muted">mostro i primi 50</span>' : ''}</div>
     ${list || '<div class="empty">Nessun giocatore con questi filtri: prova ad allentarne uno.</div>'}`;
 }
 function rankThresholds(sport, m, rows) {
@@ -2385,6 +2503,7 @@ function viewPlayers(q) {
     <div class="row wrap">
       ${games.length < 2 ? '' : ''}
       <button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button>
+      <button class="chip ${S.compact ? 'on' : ''}" data-act="compact">${S.compact ? '☰ Compatta' : '▤ Estesa'}</button>
       <button class="chip" data-act="sort">${S.sort === 'valore' ? 'Ordina: valore' : 'Ordina: proiezione'}</button>
     </div></div></header>
     <main>${list}${rows.length > lim ? `<button class="btn ghost" data-act="more">Mostra altri giocatori (${rows.length - lim})</button>` : ''}
@@ -2517,7 +2636,7 @@ function playerRow(sport, p, m, e, showMk) {
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1">
         <span class="pname">${esc(p.n)} <small>${esc(p.t)}</small></span>
         <span class="pline">${sideLbl} ${bern ? '' : e.line + ' '}${esc(mkLabel(sport, m))}${e.src ? '' : ' <small class="muted">(stima)</small>'}</span>
-        ${p.st ? `<span class="tiny" style="color:var(--book)">${esc(p.st)}</span>` : ''}</div>
+        ${p.st ? `<span class="tiny" style="color:var(--book)">${esc(p.st)}</span>` : ''}${sport === 'soccer' && p.lu ? (p.ps >= 0.9 ? '<span class="tiny" style="color:var(--good);font-weight:700">Titolare ✓</span>' : p.ps < 0.3 ? '<span class="tiny" style="color:var(--bad2);font-weight:700">In panchina</span>' : '') : ''}</div>
       <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}${(() => { const o0 = (p.oo || {})[m]; return o0 && e.side === 'over' && e.src && e.src !== 'manuale' && Number(o0[0]) === Number(e.line) ? moveArrow(e.over, o0[1]) : ''; })()}</b></div>
       <div class="pk"><span>PROIEZ.</span><b style="color:${projCol}">${proj}</b></div></div>
     ${badge ? `<div class="row" style="gap:6px">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${sport === 'nba' ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span></div>` : ''}
@@ -2945,6 +3064,38 @@ function viewPaste() {
 }
 
 // ------------------------------------------------------------------ vista: schedina
+/** Disegna la schedina su un'immagine pulita e la condivide (WhatsApp ecc.) o la scarica */
+async function shareSlip() {
+  const items = S.slip;
+  if (!items.length) return;
+  const W = 1080, rowH = 150, H = 300 + items.length * rowH + 220;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#16212C'); g.addColorStop(1, '#0B0F14');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#C8F25A'; x.font = '800 64px Inter, system-ui, sans-serif'; x.fillText('Valore', 70, 130);
+  x.fillStyle = '#8D99A6'; x.font = '500 34px Inter, system-ui, sans-serif';
+  x.fillText((items.length > 1 ? 'Multipla · ' + items.length + ' selezioni' : 'Giocata') + ' · ' + new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }), 70, 190);
+  let yy = 260, tot = 1, pTot = 1;
+  const clip = (t, w) => { let s2 = String(t); while (x.measureText(s2).width > w && s2.length > 3) s2 = s2.slice(0, -2); return s2 === String(t) ? s2 : s2 + '…'; };
+  for (const it of items) {
+    x.fillStyle = '#141B23'; x.beginPath(); x.roundRect ? x.roundRect(50, yy, W - 100, rowH - 20, 28) : x.rect(50, yy, W - 100, rowH - 20); x.fill();
+    x.fillStyle = '#8D99A6'; x.font = '500 28px Inter, system-ui, sans-serif'; x.fillText(clip(it.ctx || '', 700), 85, yy + 48);
+    x.fillStyle = '#EEF2F6'; x.font = '700 36px Inter, system-ui, sans-serif'; x.fillText(clip(it.label || '', 720), 85, yy + 98);
+    x.fillStyle = '#C8F25A'; x.font = '800 48px JetBrains Mono, monospace'; x.textAlign = 'right'; x.fillText(it.odds.toFixed(2), W - 85, yy + 85); x.textAlign = 'left';
+    tot *= it.odds; pTot *= it.p || 0; yy += rowH;
+  }
+  x.fillStyle = '#EEF2F6'; x.font = '700 40px Inter, system-ui, sans-serif'; x.fillText('Quota totale', 70, yy + 70);
+  x.fillStyle = '#C8F25A'; x.font = '800 64px JetBrains Mono, monospace'; x.textAlign = 'right'; x.fillText(tot.toFixed(2), W - 70, yy + 75); x.textAlign = 'left';
+  x.fillStyle = '#6B7682'; x.font = '500 26px Inter, system-ui, sans-serif'; x.fillText('Gioco vietato ai minori di 18 anni. Gioca responsabilmente.', 70, H - 50);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const file = new File([blob], 'schedina.png', { type: 'image/png' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Schedina' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'schedina.png'; document.body.appendChild(a); a.click(); a.remove();
+  toast('Immagine salvata');
+}
 function viewSlip() {
   const items = S.slip;
   if (S.slipMode === 'multi' && items.length >= 2) return viewSlipMulti();
@@ -2964,7 +3115,7 @@ function viewSlip() {
         : `<span class="tiny muted">${sug > 0 ? 'Suggerita (Kelly): ' + eur(sug) : 'Valore atteso negativo: il modello suggerisce di non giocarla.'}</span>`}
       ${e <= 0 ? '<span class="tiny" style="color:var(--book)">Valore atteso negativo secondo il modello.</span>' : ''}</div>`;
   }).join('');
-  return header('Schedina', items.length + (items.length === 1 ? ' selezione' : ' selezioni'), null, BK_LINK) + slipModeSeg() + `</header><main>
+  return header('Schedina', items.length + (items.length === 1 ? ' selezione' : ' selezioni'), null, BK_LINK) + slipModeSeg() + `</header><main>${items.length ? '<button class="btn ghost small" data-act="slipShare">📤 Condividi come immagine</button>' : ''}
     ${bankrollCard()}
     ${rows || '<div class="empty">Nessuna selezione. Aggiungile dalla scheda di un giocatore o di una partita, o dalla pagina Chicche.</div>'}
     ${items.length ? `<div class="card">
@@ -3008,7 +3159,7 @@ function viewSlipMulti() {
   const rows = legs.map((s, i) => `<div class="list-row"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
       <span class="b" style="font-size:14px">${esc(s.label)}</span><span class="tiny muted">${esc(s.ctx)} · modello ${pct(s.p)} · EV ${sgn(ev(s.p, s.odds, s.push || 0))}</span></div>
       <div class="row"><span class="mono b">${s.odds.toFixed(2)}</span><button class="iconbtn" style="width:36px;height:36px" aria-label="Rimuovi" data-act="rmSlip" data-i="${i}">${ICON_X}</button></div></div>`).join('');
-  return header('Multipla', legs.length + ' selezioni') + slipModeSeg() + `</header><main>
+  return header('Multipla', legs.length + ' selezioni') + slipModeSeg() + `</header><main><button class="btn ghost small" data-act="slipShare">📤 Condividi come immagine</button>
     ${bankrollCard()}
     <div class="card" style="gap:0">${rows}</div>
     <div class="card">
@@ -3530,11 +3681,18 @@ function handle(act, el) {
     case 'multiStake': { const x = num(el.value); S.multiStake = x !== null && x >= 0 ? x : null; break; }
     case 'chTab': S.chTab = v; break;
     case 'homeMore': S.homeMore = !S.homeMore; break;
+    case 'multiT': S.multiT = +v; break;
+    case 'compact': S.compact = !S.compact; LS.set('compact', S.compact); document.body.classList.toggle('compact', S.compact); break;
+    case 'slipShare': shareSlip(); return;
+    case 'multiAdd': if (S.autoMulti) { for (const x of S.autoMulti.legs) addToSlip(Object.assign({}, x.sel)); S.slipMode = 'multi'; } break;
     case 'theme': LS.set('theme', v); applyTheme(v); break;
     case 'onlyValue': S.onlyValue = v === '1'; break;
     case 'plView': S.plView = v; break;
     case 'scr': S.scr = Object.assign({}, S.scr, { [el.dataset.k]: +v }); LS.set('scr', S.scr); break;
     case 'scrSort': S.scr = Object.assign({}, S.scr, { sort: v }); LS.set('scr', S.scr); break;
+    case 'scrSave': { const PR = LS.get('scrPresets', []); PR.push({ d: el.dataset.d, f: Object.assign({}, S.scr), sport: el.dataset.k, m: el.dataset.m }); LS.set('scrPresets', PR.slice(-8)); toast('Ricerca salvata'); break; }
+    case 'scrLoad': { const x = LS.get('scrPresets', [])[+v]; if (x) { S.scr = Object.assign({}, x.f); LS.set('scr', S.scr); S.sport = x.sport; S.market[x.sport] = x.m; } break; }
+    case 'scrDel': { const PR = LS.get('scrPresets', []); PR.splice(+v, 1); LS.set('scrPresets', PR); break; }
     case 'gView': S.gView = v; break;
     case 'gamePick': S.game = v; S.limit = 0; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); break;
     case 'pWin': S.pWin = v; break;
