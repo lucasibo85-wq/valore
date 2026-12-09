@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import calib, espn, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis
+from . import calib, espn, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -472,6 +472,8 @@ def main():
     diag["calib"] = safe("diagnostica", calib.report, state, today)
     safe("quote d'apertura", opening_odds, app, now)
     safe("avvisi Telegram", notify.run, app, state, now, log)
+    safe("storico consigli", track.update, app, now, matches, dict(ev_logs), log)
+    safe("pagine squadra", team_pages, app, matches, teams)
     safe("riepilogo", pregame_snapshots, app, now)
     diag["errors"] = ERRORS
     app["errors"] = ERRORS
@@ -513,6 +515,52 @@ def safe(label, fn, *a, **kw):
         return None
 
 
+def team_pages(app, matches, teams):
+    """Medie delle squadre delle prossime partite (ultime 10 in casa e 10 in trasferta) e ultime 8 partite:
+    servono alla pagina squadra dell'app."""
+    out = {}
+    lists = [("soccer", app.get("soccer", {}).get("matches", []))] + [(sp, app.get(sp, {}).get("games", [])) for sp in ("nba", "nfl", "mlb")]
+    for sp, games in lists:
+        tids = set()
+        for g in games:
+            for k in ("hi", "ai"):
+                if g.get(k):
+                    tids.add(str(g[k]))
+        if not tids:
+            continue
+        rows = sorted([m for m in matches if m.get("sport") == sp and m.get("hs") not in (None, "")], key=lambda m: m["date"], reverse=True)
+        num = lambda x: float(x) if x not in (None, "") else None
+        tn = lambda t: teams.get(sp, {}).get(t, {}).get("name", "?")
+        res = {}
+        for t in tids:
+            mine = [m for m in rows if m["hid"] == t or m["aid"] == t]
+            if not mine:
+                continue
+            d = {"n": tn(t), "last": []}
+            for side in ("home", "away"):
+                ms = [m for m in mine if (m["hid"] == t) == (side == "home")][:10]
+                if not ms:
+                    continue
+                us, th = ("hs", "as") if side == "home" else ("as", "hs")
+                cu, ct = ("hc", "ac") if side == "home" else ("ac", "hc")
+                ku, kt = ("hk", "ak") if side == "home" else ("ak", "hk")
+                avg = lambda f: (lambda v: round(sum(v) / len(v), 2) if v else None)([num(m.get(f)) for m in ms if num(m.get(f)) is not None])
+                st = {"n": len(ms), "gf": avg(us), "ga": avg(th),
+                      "w": sum(1 for m in ms if float(m[us]) > float(m[th])), "d": sum(1 for m in ms if float(m[us]) == float(m[th]))}
+                if sp == "soccer":
+                    st.update({"cf": avg(cu), "ca": avg(ct), "kf": avg(ku), "ka": avg(kt),
+                               "o25": sum(1 for m in ms if float(m["hs"]) + float(m["as"]) > 2.5),
+                               "gg": sum(1 for m in ms if float(m["hs"]) > 0 and float(m["as"]) > 0)})
+                d[side] = st
+            for m in mine[:8]:
+                home = m["hid"] == t
+                d["last"].append([m["date"], tn(m["aid"] if home else m["hid"]), int(home),
+                                  int(float(m["hs"] if home else m["as"])), int(float(m["as"] if home else m["hs"]))])
+            res[t] = d
+        out[sp] = res
+    app["teams"] = out
+
+
 def opening_odds(app, now):
     """Prima quota vista per ogni esito (1X2 del calcio e prop dei giocatori): l'app mostra se la quota e' scesa o
     salita da allora. Una quota che scende molto di solito vuol dire che ci stanno puntando in tanti."""
@@ -524,6 +572,14 @@ def opening_odds(app, now):
             if k not in oo:
                 oo[k] = {"d": m["t"][:10], "v": [od[0], od[1], od[2]]}
             m["oo"] = oo[k]["v"]
+            # andamento della quota: un punto per ogni cambio (massimo 16)
+            h = oo[k].setdefault("h", [])
+            cur = [round(od[0], 2), round(od[1], 2), round(od[2], 2)]
+            if not h or h[-1][1:] != cur:
+                h.append([now.strftime("%m-%dT%H:%M")] + cur)
+                oo[k]["h"] = h[-16:]
+            if len(oo[k]["h"]) >= 2:
+                m["oh"] = oo[k]["h"]
     for sp in ("nba", "nfl", "mlb", "soccer"):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):

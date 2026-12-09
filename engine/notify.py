@@ -37,8 +37,8 @@ def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def candidates(app, now, hours=20):
-    t0 = now.strftime("%Y-%m-%dT%H:%M")
+def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
+    t0 = t_from or now.strftime("%Y-%m-%dT%H:%M")
     t1 = (now + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M")
     leagues = app.get("leagues", {})
     out = []
@@ -53,8 +53,9 @@ def candidates(app, now, hours=20):
             q = od[i]
             pb = 0.5 * p + 0.5 * inv[i] / tot
             e = pb * q - 1
-            if e >= MIN_EV and q <= MAX_ODDS_TEAM:
-                out.append({"k": "%s|1x2|%d" % (m["id"], i), "e": e, "t": m["t"],
+            if e >= min_ev and q <= MAX_ODDS_TEAM:
+                out.append({"k": "%s|1x2|%d" % (m["id"], i), "e": e, "t": m["t"], "sport": "soccer", "g": m["id"], "kind": "1x2",
+                            "side": LABEL_1X2[i], "q": q, "p": pb, "label": "%s – %s: %s" % (m["h"], m["a"], LABEL_1X2[i]),
                             "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> · modello %d%% · valore +%d%%" % (
                                 _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(e * 100))})
     # prop dei giocatori con quota del bookmaker (solo over: in Italia gli under ci sono solo per la NFL)
@@ -76,8 +77,10 @@ def candidates(app, now, hours=20):
                 imp = (1 / over) / ((1 / over) + (1 / under)) if under else 1 / over / 1.05
                 pb = 0.5 * pm + 0.5 * imp
                 e = pb * over - 1
-                if e >= MIN_EV and over <= MAX_ODDS_PROP:
-                    out.append({"k": "%s|%s|%s" % (p_["g"], p_["id"], mk), "e": e, "t": t,
+                if e >= min_ev and over <= MAX_ODDS_PROP:
+                    out.append({"k": "%s|%s|%s" % (p_["g"], p_["id"], mk), "e": e, "t": t, "sport": sp, "g": p_["g"], "kind": "prop",
+                                "pid": p_["id"], "m": mk, "line": float(line), "q": over, "p": pb,
+                                "label": "%s Over %s %s" % (p_["n"], line, MK_IT.get(mk, mk)),
                                 "txt": "%s <b>%s</b> (%s vs %s)\nOver %s %s @ <b>%.2f</b> · modello %d%% · valore +%d%%" % (
                                     icon, _esc(p_["n"]), _esc(p_.get("t", "")), _esc(p_.get("o", "")), line, MK_IT.get(mk, mk), over,
                                     round(pm * 100), round(e * 100))})
