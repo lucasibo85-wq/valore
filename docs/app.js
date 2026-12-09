@@ -992,6 +992,7 @@ function render(opts) {
   const tab = ['giocatori', 'g', 'p', 'cerca', 'incolla'].includes(parts[0]) ? 'giocatori' : ['schedina', 'chicche', 'preferiti'].includes(parts[0]) ? parts[0]
     : parts[0] === 'roi' ? 'schedina' : !parts[0] ? 'oggi' : 'partite';
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  document.body.dataset.page = parts[0] || 'oggi'; // per l'impaginazione larga sul computer
   updateBadge();
   const v = $('#view');
   let html;

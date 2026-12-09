@@ -369,3 +369,45 @@ input.search{height:40px}
 body.compact .pcard .hc6{display:none}
 body.compact .pcard{padding:8px 12px}
 .mh-t{color:inherit}
+
+/* ================= versione computer (schermi larghi) =================
+   Barra di navigazione a sinistra, contenuto largo, elenchi su piu' colonne. Sul telefono non cambia nulla. */
+@media (min-width: 900px){
+  .app{max-width:1360px;padding-left:232px;padding-right:24px}
+  nav.tabs{top:0;bottom:0;left:max(0px,calc(50% - 680px));right:auto;width:216px;border-top:0;border-right:1px solid var(--line);padding:22px 12px;background:var(--bg2)}
+  nav.tabs::before{content:"Valore";display:block;font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--accent);padding:0 12px 18px}
+  nav.tabs .in{display:flex;flex-direction:column;gap:4px;padding:0;max-width:none}
+  nav.tabs a{flex-direction:row;justify-content:flex-start;gap:12px;padding:11px 12px;font-size:14px;border-radius:12px}
+  nav.tabs a svg{width:20px;height:20px}
+  nav.tabs .count{position:static;margin-left:auto}
+  header.top{padding:24px 8px 12px}
+  header.top h1{font-size:28px}
+  main{padding:8px 8px 48px}
+  .ptr{display:none}
+  /* elenchi: piu' colonne */
+  body[data-page="partite"] main,body[data-page="giocatori"] main,body[data-page="oggi"] main,body[data-page="chicche"] main,body[data-page="preferiti"] main,body[data-page="cerca"] main{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:10px 14px;align-content:start}
+  body[data-page] main>*{min-width:0}
+  body[data-page] main>.dayhdr,body[data-page] main>.row,body[data-page] main>h2,body[data-page] main>.btn,body[data-page] main>.note,body[data-page] main>.empty,
+  body[data-page] main>.fpanel,body[data-page] main>.chips,body[data-page] main>p,body[data-page] main>.accd{grid-column:1/-1}
+  .dayhdr{margin:12px 0 0;padding:10px 4px;border-radius:0}
+  /* pagine di dettaglio (partita, giocatore, squadra): due colonne */
+  body[data-page="partita"] main,body[data-page="gara"] main,body[data-page="g"] main,body[data-page="squadra"] main,body[data-page="stato"] main,body[data-page="schedina"] main,body[data-page="roi"] main{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-content:start}
+  body[data-page="partita"] main>.mhero,body[data-page="gara"] main>.mhero,body[data-page="g"] main>.hero,body[data-page="squadra"] main>.mhero,
+  body[data-page] main>.btn,body[data-page] main>.note{grid-column:1/-1}
+  .mhero{padding:22px}
+  .mh-logo .tb{width:72px;height:72px}
+  .mh-sc{font-size:34px}
+  .mh-t b{font-size:17px}
+  /* filtri e strisce: vanno a capo invece di scorrere */
+  header .chips{flex-wrap:wrap;overflow:visible}
+  .seg.sports{flex-wrap:wrap}
+  .gstrip{flex-wrap:nowrap}
+  /* schede giocatore piu' ariose */
+  .pcard{padding:14px 16px}
+  .bars{height:220px!important}
+}
+@media (min-width: 1500px){
+  body[data-page="partite"] main,body[data-page="giocatori"] main,body[data-page="oggi"] main{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
