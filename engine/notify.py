@@ -90,13 +90,22 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
 def run(app, state, now, log=print, max_items=8):
     tok, chat = _keys()
     if not tok or not chat:
+        log("Telegram: segreti non impostati, avvisi spenti")
         return
+    if not state.get("tg_ok"):
+        if _send("✅ <b>Valore collegato!</b>\nDa ora ti scrivo qui quando trovo giocate con valore nelle prossime ore."):
+            state["tg_ok"] = now.strftime("%Y-%m-%d")
+            log("Telegram: messaggio di prova inviato")
+        else:
+            log("Telegram: invio non riuscito (controlla TELEGRAM_TOKEN e TELEGRAM_CHAT, e premi Avvia nel bot)")
+            return
     sent = state.setdefault("notified", {})
     old = (now - dt.timedelta(days=3)).strftime("%Y-%m-%d")
     for k in [k for k, d in sent.items() if d < old]:
         del sent[k]
     new = [c for c in candidates(app, now) if c["k"] not in sent][:max_items]
     if not new:
+        log("Telegram: nessuna giocata nuova da avvisare")
         return
     # ora italiana approssimata (UTC+1 d'inverno, +2 d'estate)
     off = 2 if 3 < now.month < 11 else 1
