@@ -411,3 +411,48 @@ body.compact .pcard{padding:8px 12px}
 @media (min-width: 1500px){
   body[data-page="partite"] main,body[data-page="giocatori"] main,body[data-page="oggi"] main{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* ================= palette alternative, piu' riposanti per gli occhi ================= */
+/* Notte blu: blu ardesia, accento verde acqua tenue */
+:root[data-theme="navy"]{
+  --bg:#0F1623;--bg2:#131C2B;--surface:#172133;--surface2:#131C2B;--raise:#1C2840;
+  --line:#25324A;--line2:#33435F;--text:#E3E9F2;--text2:#B5C0D0;--muted:#8391A8;
+  --accent:#6FD6C4;--accent-ink:#0F1623;--accent-soft:rgba(111,214,196,.12);
+  --model:#8DB8F2;--model-soft:rgba(141,184,242,.14);--book:#F2B36F;--bad:#F2B36F;--live:#F07A7A;--good:#5FCFA0;--bad2:#EE7B7B}
+:root[data-theme="navy"] body{background:radial-gradient(120% 60% at 50% -10%,#1A2740 0%,var(--bg) 60%) fixed}
+:root[data-theme="navy"] nav.tabs{background:rgba(15,22,35,.97)}
+/* Grafite: grigio caldo, accento verde salvia (poco saturo) */
+:root[data-theme="graphite"]{
+  --bg:#1B1C1E;--bg2:#202124;--surface:#25272A;--surface2:#202124;--raise:#2C2E32;
+  --line:#34363B;--line2:#44474D;--text:#E8E6E3;--text2:#C2BFBA;--muted:#9A9690;
+  --accent:#9CC79A;--accent-ink:#1B1C1E;--accent-soft:rgba(156,199,154,.12);
+  --model:#9DB7D6;--model-soft:rgba(157,183,214,.14);--book:#D9A86C;--bad:#D9A86C;--live:#E08080;--good:#8CC79A;--bad2:#E08585}
+:root[data-theme="graphite"] body{background:var(--bg)}
+:root[data-theme="graphite"] nav.tabs{background:rgba(27,28,30,.97)}
+:root[data-theme="graphite"] .card{background:var(--surface)}
+/* Sabbia: chiaro caldo (carta), accento verde oliva, niente bianco abbagliante */
+:root[data-theme="sand"]{
+  --bg:#F3EEE6;--bg2:#ECE6DC;--surface:#FAF7F2;--surface2:#EFE9E0;--raise:#FAF7F2;
+  --line:#E0D8CC;--line2:#CFC5B6;--text:#2B2722;--text2:#4E483F;--muted:#857C70;
+  --accent:#5E7F2D;--accent-ink:#FFFFFF;--accent-soft:rgba(94,127,45,.11);
+  --model:#3F6FA8;--model-soft:rgba(63,111,168,.10);--book:#B26A1C;--bad:#B26A1C;--live:#C2412F;--good:#3E8A55;--bad2:#C2473A;color-scheme:light}
+:root[data-theme="sand"] body{background:var(--bg)}
+:root[data-theme="sand"] nav.tabs{background:rgba(243,238,230,.97)}
+:root[data-theme="sand"] .card{background:var(--surface)}
+:root[data-theme="sand"] .dayhdr{background:var(--bg)}
+/* Lavanda: viola scuro morbido, accento lilla */
+:root[data-theme="lavender"]{
+  --bg:#16141D;--bg2:#1B1924;--surface:#211E2C;--surface2:#1B1924;--raise:#28243A;
+  --line:#2F2B40;--line2:#3F3955;--text:#ECE8F5;--text2:#C4BDD6;--muted:#968EAD;
+  --accent:#B9A3F5;--accent-ink:#16141D;--accent-soft:rgba(185,163,245,.13);
+  --model:#8EC5E8;--model-soft:rgba(142,197,232,.14);--book:#EDB07A;--bad:#EDB07A;--live:#F08A9A;--good:#7FD1A8;--bad2:#F08A8A}
+:root[data-theme="lavender"] body{background:radial-gradient(120% 60% at 50% -10%,#241F35 0%,var(--bg) 60%) fixed}
+:root[data-theme="lavender"] nav.tabs{background:rgba(22,20,29,.97)}
+@media (min-width: 900px){
+  :root[data-theme="navy"] nav.tabs,:root[data-theme="graphite"] nav.tabs,:root[data-theme="sand"] nav.tabs,:root[data-theme="lavender"] nav.tabs{background:var(--bg2)}
+}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.thm{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);color:var(--text2);font-size:12px;font-weight:600;cursor:pointer}
+.thm.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.thm .sw{width:44px;height:30px;border-radius:9px;border:1px solid rgba(128,128,128,.35);display:flex;align-items:flex-end;justify-content:flex-end;padding:4px}
+.thm .sw i{width:14px;height:14px;border-radius:50%;display:block}

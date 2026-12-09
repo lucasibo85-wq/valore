@@ -243,7 +243,7 @@ const ICON_FILTER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"
 const SCR = {};
 try { if (JSON.parse(localStorage.getItem('valore.compact') || 'false')) document.addEventListener('DOMContentLoaded', () => document.body.classList.add('compact')); } catch (e) { /* niente */ }
 // tema: 'dark' (predefinito), 'light' o 'auto' (segue il telefono); scelta salvata su questo telefono
-const applyTheme = t => { document.documentElement.dataset.theme = t || 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#F2F4F7' : '#0E1217'; };
+const applyTheme = t => { document.documentElement.dataset.theme = t || 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = ({ light: '#F2F4F7', sand: '#F3EEE6', navy: '#0F1623', graphite: '#1B1C1E', lavender: '#16141D' })[t] || '#0E1217'; };
 try { applyTheme(localStorage.getItem('valore.theme') ? JSON.parse(localStorage.getItem('valore.theme')) : 'dark'); } catch (e) { applyTheme('dark'); } // posizione di scorrimento di ogni pagina (vedi hashchange)
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (p, d = 0) => (p * 100).toFixed(d) + '%';
@@ -1730,7 +1730,11 @@ function viewTennis(id) {
 }
 
 // ------------------------------------------------------------------ stato dati e affidabilita'
-const themeCard = () => `<div class="card" style="gap:8px"><b>Aspetto</b><div class="seg small">${[['dark', '🌙 Scuro'], ['light', '☀️ Chiaro'], ['auto', 'Automatico']].map(([k, l]) => `<button class="${(LS.get('theme', 'dark')) === k ? 'on' : ''}" data-act="theme" data-v="${k}">${l}</button>`).join('')}</div></div>`;
+const THEMES = [['dark', 'Classico', '#0B0F14', '#C8F25A'], ['navy', 'Notte blu', '#0F1623', '#6FD6C4'], ['graphite', 'Grafite', '#1B1C1E', '#9CC79A'],
+  ['lavender', 'Lavanda', '#16141D', '#B9A3F5'], ['sand', 'Sabbia (chiaro)', '#F3EEE6', '#5E7F2D'], ['light', 'Chiaro', '#F2F4F7', '#3E7F00'], ['auto', 'Automatico', '#888', '#C8F25A']];
+const themeCard = () => `<div class="card" style="gap:8px"><b>Aspetto</b><span class="small muted">Colori dell'app, salvati su questo dispositivo.</span>
+  <div class="themes">${THEMES.map(([k, l, bg, ac]) => `<button class="thm ${(LS.get('theme', 'dark')) === k ? 'on' : ''}" data-act="theme" data-v="${k}">
+    <span class="sw" style="background:${bg}"><i style="background:${ac}"></i></span><span>${l}</span></button>`).join('')}</div></div>`;
 function viewStato() {
   if (!S.diag && !S.diagLoading) {
     S.diagLoading = true;

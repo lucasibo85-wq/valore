@@ -99,7 +99,25 @@ def nba_box(eid, date, h, a):
         blocks.append({"team": {"id": tid, "abbreviation": abbr},
                        "statistics": [{"labels": ["MIN", "FG", "3PT", "FT", "OREB", "DREB", "REB", "AST", "STL", "BLK", "TO", "PF", "+/-", "PTS"],
                                        "athletes": athletes}]})
-    return {"boxscore": {"players": blocks}}
+    # cronaca del 1° quarto (circa un quarto delle statistiche)
+    plays = []
+    for bl in blocks:
+        ids = [x["athlete"]["id"] for x in bl["statistics"][0]["athletes"] if not x.get("didNotPlay")]
+        for x in bl["statistics"][0]["athletes"]:
+            if x.get("didNotPlay"):
+                continue
+            pid, st = x["athlete"]["id"], x["stats"]
+            pts, reb = int(st[13]), int(st[6])
+            for _ in range(int(round(pts * 0.26 / 2))):
+                mate = r.choice(ids)
+                ast_ = r.random() < 0.5 and mate != pid
+                plays.append({"period": {"number": 1}, "type": {"text": "Jump Shot"}, "scoringPlay": True, "scoreValue": 2,
+                              "text": "makes" + (" (assists)" if ast_ else ""),
+                              "participants": [{"athlete": {"id": pid}}] + ([{"athlete": {"id": mate}}] if ast_ else [])})
+            for _ in range(int(round(reb * 0.25))):
+                plays.append({"period": {"number": 1}, "type": {"text": "Defensive Rebound"}, "participants": [{"athlete": {"id": pid}}]})
+    plays += [{"period": {"number": 1}, "type": {"text": "Foul"}}] * 30 + [{"period": {"number": 2}, "type": {"text": "Jump Ball"}}]
+    return {"boxscore": {"players": blocks}, "plays": plays}
 
 
 # ------------------------------------------------------------------ calcio
@@ -229,6 +247,45 @@ def mlb_events(date):
     return [("6%s%02d" % (date.strftime("%y%m%d"), i), date, t[2 * i], t[2 * i + 1]) for i in range(n)]
 
 
+NHL_TEAMS = [("h%d" % i, "H%02d" % i) for i in range(32)]
+
+
+def nhl_events(date):
+    if 5 <= date.month <= 9:
+        return []
+    r = rng_for("nhlday", date)
+    t = NHL_TEAMS[:]
+    r.shuffle(t)
+    return [("7%s%02d" % (date.strftime("%y%m%d"), i), date, t[2 * i], t[2 * i + 1]) for i in range(6)]
+
+
+def nhl_box(eid, h, a):
+    r = rng_for("nhlbox", eid)
+    L = ["BS", "HT", "TK", "+/-", "TOI", "PPTOI", "SHTOI", "ESTOI", "SHFT", "G", "YTDG", "A", "S", "SM", "SOG", "FW", "FL", "FO%", "GV", "PN", "PIM"]
+    GL = ["GA", "SA", "SOS", "SOSA", "SV", "SV%", "ESSV", "PPSV", "SHSV", "TOI", "YTDG", "PIM"]
+    blocks = []
+    for tid, abbr in (h, a):
+        fw, de = [], []
+        for j in range(18):
+            pr = rng_for("sk", tid, j)
+            toi = pr.uniform(10, 22) if j < 12 else pr.uniform(15, 25)
+            sog = nb_sample(r, toi * 0.12 * pr.uniform(0.5, 1.5))
+            g = sum(1 for _ in range(sog) if r.random() < 0.1)
+            ath = {"athlete": {"id": "%ss%d" % (tid, j), "displayName": "Pattinatore %s-%d" % (tid, j), "position": {"abbreviation": "C" if j < 12 else "D"}},
+                   "stats": [str(nb_sample(r, 0.8)), str(nb_sample(r, 1.2)), "0", "0", "%d:%02d" % (int(toi), int(toi % 1 * 60)), "0:00", "0:00", "0:00", "20",
+                             str(g), "3", str(nb_sample(r, 0.35)), str(sog), "1", "0", "0", "0", "0.0", "0", "0", "0"]}
+            (fw if j < 12 else de).append(ath)
+        gk = "%sg%d" % (tid, int(eid) % 3 == 0)
+        sa = nb_sample(r, 29)
+        ga = sum(1 for _ in range(sa) if r.random() < 0.095)
+        gl = [{"athlete": {"id": gk, "displayName": "Portiere " + gk, "position": {"abbreviation": "G"}},
+               "stats": [str(ga), str(sa), "0", "0", str(sa - ga), ".900", "0", "0", "0", "60:00", "0", "0"]}]
+        blocks.append({"team": {"id": tid, "abbreviation": abbr}, "statistics": [
+            {"name": "forwards", "labels": L, "athletes": fw}, {"name": "defenses", "labels": L, "athletes": de},
+            {"name": "skaters", "labels": L, "athletes": []}, {"name": "goalies", "labels": GL, "athletes": gl}]})
+    return {"boxscore": {"players": blocks}}
+
+
 def nfl_roster(tid):
     r = rng_for("nflr", tid)
     out = [{"id": tid + "qb", "pos": "QB", "pa": r.uniform(28, 38), "cmp": 0.65, "ypa": r.uniform(6.2, 8.2), "ra": 3, "tgt": 0}]
@@ -317,18 +374,32 @@ def tennis_day(tour, date):
 def fake_get_json(url, params=None, headers=None, tries=3, pause=None):
     params = params or {}
     path = urlparse(url).path
-    m = re.search(r"/sports/(basketball/nba|soccer/[^/]+|football/nfl|baseball/mlb|tennis/atp|tennis/wta)/(scoreboard|summary)$", path)
+    ms = re.search(r"/sports/soccer/([^/]+)/teams/([^/]+)/schedule$", path)
+    if ms:
+        lg, tid = ms.group(1), ms.group(2)
+        y = int(params.get("season", 2024))
+        evs = []
+        for i, (oid, _) in enumerate(t for t in soccer_teams(lg) if t[0] != tid):
+            for k, home in enumerate((tid, oid)):
+                r = rng_for("sched", lg, tid, oid, y, k)
+                away = oid if home == tid else tid
+                d = dt.date(y, 9, 1) + dt.timedelta(days=7 * i + 140 * k)
+                evs.append({"date": d.isoformat() + "T15:00Z", "competitions": [{"status": {"type": {"state": "post"}}, "competitors": [
+                    {"homeAway": "home", "id": home, "score": {"value": r.randint(0, 3)}},
+                    {"homeAway": "away", "id": away, "score": {"value": r.randint(0, 2)}}]}]})
+        return {"events": evs}, {}
+    m = re.search(r"/sports/(basketball/nba|soccer/[^/]+|football/nfl|baseball/mlb|tennis/atp|tennis/wta|hockey/nhl)/(scoreboard|summary)$", path)
     if not m:
         return None, {}
     sport, kind = m.group(1), m.group(2)
     if sport.startswith("tennis") and kind == "scoreboard":
         return tennis_day(sport.split("/")[1], dt.datetime.strptime(params["dates"], "%Y%m%d").date()), {}
-    if sport in ("football/nfl", "baseball/mlb") and kind == "scoreboard":
+    if sport in ("football/nfl", "baseball/mlb", "hockey/nhl") and kind == "scoreboard":
         events = []
         for d in parse_dates(params["dates"]):
-            gen = nfl_events if sport == "football/nfl" else mlb_events
+            gen = {"football/nfl": nfl_events, "baseball/mlb": mlb_events, "hockey/nhl": nhl_events}[sport]
             for eid, date, h, a in gen(d):
-                key = "nfl" if sport == "football/nfl" else "mlb"
+                key = {"football/nfl": "nfl", "baseball/mlb": "mlb", "hockey/nhl": "nhl"}[sport]
                 EVENT_INDEX[eid] = (key, date, h, a)
                 ej = ev_json(eid, date, h, a, d < TODAY, (24, 17) if d < TODAY else None)
                 if key == "mlb":
@@ -363,14 +434,17 @@ def fake_get_json(url, params=None, headers=None, tries=3, pause=None):
     if not info:
         return None, {}
     s, date, h, a = info
-    if s in ("nfl", "mlb"):
+    if s in ("nfl", "mlb", "nhl"):
         if date >= TODAY:
             return {"injuries": []}, {}
-        return (nfl_box(eid, h, a) if s == "nfl" else mlb_box(eid, h, a)), {}
+        return {"nfl": nfl_box, "mlb": mlb_box, "nhl": nhl_box}[s](eid, h, a), {}
     if date >= TODAY:
         if s == "nba":
             return {"injuries": [{"injuries": [{"athlete": {"id": "%s00" % h[0]}, "status": "Out"}]}]}, {}
-        return {"rosters": [], "gameInfo": {"officials": [{"displayName": "Arbitro 3", "position": {"name": "Referee"}}]}}, {}
+        return {"rosters": [], "gameInfo": {"officials": [{"displayName": "Arbitro 3", "position": {"name": "Referee"}}]},
+                "headToHeadGames": [{"team": {"id": h[0]}, "events": [
+                    {"id": "old1", "gameDate": "2023-03-12T19:45Z", "homeTeamId": a[0], "awayTeamId": h[0], "homeTeamScore": "1", "awayTeamScore": "3", "leagueName": "Vecchia Lega"},
+                    {"id": "old2", "gameDate": "2022-10-02T19:45Z", "homeTeamId": h[0], "awayTeamId": a[0], "score": "0-0", "leagueName": "Vecchia Lega"}]}]}, {}
     if s == "nba":
         return nba_box(eid, date, h, a), {}
     return soccer_box(eid, h, a)[0], {}

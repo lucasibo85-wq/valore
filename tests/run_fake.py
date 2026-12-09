@@ -12,8 +12,9 @@ cfg = json.load(open(os.path.join(ROOT, "config.json")))
 cfg["soccer"]["leagues"] = {"ita.1": "Serie A", "eng.1": "Premier League"}
 cfg["nba"]["backfill_days"] = 150
 cfg["soccer"]["backfill_days"] = 200
+cfg["soccer"]["photos_per_run"] = int(os.environ.get("PHOTOS", "0"))
 cfg["request_pause_seconds"] = 0
-for k in ("nfl", "mlb", "tennis"):
+for k in ("nfl", "mlb", "nhl", "tennis"):
     if k in cfg:
         cfg[k]["backfill_days"] = 200
 cfg["max_summaries_per_run"] = int(os.environ.get("MAXS", "5000"))
