@@ -153,3 +153,9 @@ L'app manda in un canale o gruppo Telegram le giocate con valore forte delle pro
 2. Crea un **canale** (o gruppo), aggiungi il bot come **amministratore**. Chi usa l'app con te può iscriversi al canale.
 3. Trova l'id della chat: scrivi un messaggio nel canale, poi apri `https://api.telegram.org/bot<TOKEN>/getUpdates` e copia `chat.id` (per i canali inizia con `-100`). In alternativa, per un canale pubblico, usa `@nomecanale`.
 4. Su GitHub → Settings → Secrets and variables → Actions aggiungi **TELEGRAM_TOKEN** e **TELEGRAM_CHAT**.
+
+
+### Storico dei consigli (30 giorni)
+
+A ogni aggiornamento il server registra le giocate con valore delle prossime 48 ore (l'ultima quota prima del via)
+e le chiude con il risultato vero. In Chicche → «30 giorni» il bilancio per sport, mercato e fascia di quota.
