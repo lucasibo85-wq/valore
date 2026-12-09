@@ -1754,10 +1754,12 @@ function viewStato() {
       <span class="mono">${l.giocatori}</span></div>`).join('');
   const C = D.calib || {};
   const F = C.factors || {};
-  const calRows = (sport) => Object.entries(C[sport] || {}).sort((a, b) => b[1].n - a[1].n).map(([m, r]) => `<div style="display:grid;grid-template-columns:minmax(0,1.3fr) repeat(4,minmax(0,0.7fr));gap:4px;padding:8px 0;border-top:1px solid var(--line);font-size:12px">
-      <span class="b">${esc(mkLabel(sport, m))}</span><span class="mono">${r.n}</span>
+  const nK = n => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + 'k' : String(n);
+  const calHdr = `<div class="calg calh"><span>Mercato</span><span>N</span><span>Errore</span><span>Prev → Reale</span><span>Corr.</span></div>`;
+  const calRows = (sport) => Object.entries(C[sport] || {}).sort((a, b) => b[1].n - a[1].n).map(([m, r]) => `<div class="calg">
+      <span class="b calm">${esc(mkLabel(sport, m))}</span><span class="mono">${nK(r.n)}</span>
       <span class="mono" style="color:${Math.abs(r.bias || 0) <= 0.04 ? 'var(--model)' : 'var(--book)'}">${r.bias == null ? '—' : sgn(r.bias)}</span>
-      <span class="mono">${pct(r.p)} / ${pct(r.y)}</span><span class="mono">${F[sport] && F[sport][m] ? '×' + F[sport][m].toFixed(3) : '—'}</span></div>`).join('');
+      <span class="mono">${pct(r.p)} → <span style="color:${Math.abs(r.p - r.y) <= 0.03 ? 'var(--text)' : 'var(--book)'}">${pct(r.y)}</span></span><span class="mono">${F[sport] && F[sport][m] ? '×' + F[sport][m].toFixed(2) : '—'}</span></div>`).join('');
   const tmLabel = k => ({ '1': '1', X: 'X', '2': '2', o15: 'Over 1.5', o25: 'Over 2.5', o35: 'Over 3.5', gg: 'Goal', '1to05': '1T over 0.5', '1to15': '1T over 1.5', co095: 'Angoli over 9.5', ko45: 'Cartellini over 4.5' }[k] || k);
   const tmRows = Object.entries(C.soccer_tm || {}).map(([k, r]) => `<div style="display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,0.8fr));gap:4px;padding:8px 0;border-top:1px solid var(--line);font-size:12px">
       <span class="b">${esc(tmLabel(k))}</span><span class="mono">${r.n}</span><span class="mono">${pct(r.p)}</span>
@@ -1784,9 +1786,9 @@ function viewStato() {
       <div class="list-row"><span>Prossime partite / con totale e handicap ESPN</span><span class="mono">${nb.prossime || 0} / ${nb.con_quote_espn || 0}</span></div>
       <div class="list-row"><span>Giocatori analizzati</span><span class="mono">${nb.giocatori || 0}</span></div></div>
     <div class="card" style="gap:0"><h2 style="padding-bottom:8px">Affidabilità del modello (ultimi 30 giorni)</h2>
-      <p class="note" style="padding-bottom:8px">Confronto tra le proiezioni fatte prima delle partite e i risultati veri. Errore = di quanto il modello ha sbagliato in media (positivo: risultati più alti delle proiezioni). Prev./Reale = probabilità media prevista di superare la linea vs frequenza reale: più sono vicine, più il modello è affidabile. Correzione = fattore applicato in automatico alle nuove proiezioni.</p>
-      ${calRows('nba') ? `<div class="league">NBA</div><div style="display:grid;grid-template-columns:minmax(0,1.3fr) repeat(4,minmax(0,0.7fr));gap:4px;font-size:11px" class="muted"><span>Mercato</span><span>N</span><span>Errore</span><span>Prev./Reale</span><span>Correz.</span></div>${calRows('nba')}` : '<p class="note">NBA: servono alcuni giorni di partite per misurare l\'affidabilità.</p>'}
-      ${calRows('soccer') ? `<div class="league">Calcio · giocatori</div>${calRows('soccer')}` : ''}
+      <p class="note" style="padding-bottom:8px">Confronto tra le proiezioni fatte prima delle partite e i risultati veri. Errore = di quanto il modello ha sbagliato in media (positivo: risultati più alti delle proiezioni). Prev → Reale = probabilità media prevista di superare la linea → quante volte è successo davvero (in arancione se la differenza supera 3 punti): più sono vicine, più il modello è affidabile. Corr. = correzione applicata in automatico alle nuove proiezioni.</p>
+      ${calRows('nba') ? `<div class="league">NBA</div>${calHdr}${calRows('nba')}` : '<p class="note">NBA: servono alcuni giorni di partite per misurare l\'affidabilità.</p>'}
+      ${calRows('soccer') ? `<div class="league">Calcio · giocatori</div>${calHdr}${calRows('soccer')}` : ''}
       ${tmRows ? `<div class="league">Calcio · mercati di squadra</div><div style="display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,0.8fr));gap:4px;font-size:11px" class="muted"><span>Mercato</span><span>N</span><span>Previsto</span><span>Reale</span></div>${tmRows}` : ''}
     </div>
     ${updatedLine()}</main>`;
