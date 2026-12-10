@@ -5,7 +5,7 @@ from collections import defaultdict
 NBA_BASE = ["pts", "reb", "ast", "stl", "blk", "fg3m", "tov"]
 NBA_MARKETS = {
     "pts": ["pts"], "reb": ["reb"], "ast": ["ast"], "stl": ["stl"], "blk": ["blk"],
-    "fg3m": ["fg3m"], "tov": ["tov"], "pra": ["pts", "reb", "ast"], "pr": ["pts", "reb"],
+    "fg3m": ["fg3m"], "pra": ["pts", "reb", "ast"], "pr": ["pts", "reb"],
     "pa": ["pts", "ast"], "ra": ["reb", "ast"], "sb": ["stl", "blk"],
 }
 SOC_BASE = ["shots", "sot", "fc", "fs", "yc", "rc", "g", "a"]

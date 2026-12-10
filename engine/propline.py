@@ -16,7 +16,7 @@ BASE = "https://api.prop-line.com/v1/sports/"
 NBA = "basketball_nba"
 # mercati richiesti (se il servizio ne rifiuta qualcuno si riprova con quelli principali)
 NBA_MARKETS = ["player_points", "player_rebounds", "player_assists", "player_threes", "player_blocks", "player_steals",
-               "player_turnovers", "player_points_rebounds_assists", "player_points_rebounds", "player_points_assists",
+               "player_points_rebounds_assists", "player_points_rebounds", "player_points_assists",
                "player_rebounds_assists", "player_blocks_steals", "double_double", "triple_double"]
 NBA_CORE = ["player_points", "player_rebounds", "player_assists", "player_threes", "player_points_rebounds_assists"]
 MAP = dict(odds.NBA_MARKET_MAP)
@@ -44,6 +44,10 @@ SOC_CORE = ["player_shots_on_target", "player_goal_scorer_anytime"]
 SPORTS = {"nba": (NBA, NBA_MARKETS, NBA_CORE, MAP), "nfl": (NFL, list(NFL_MAP), NFL_CORE, NFL_MAP),
           "mlb": (MLB, list(MLB_MAP), MLB_CORE, MLB_MAP), "nhl": (NHL, list(NHL_MAP), NHL_CORE, NHL_MAP)}
 SOCCER = (list(SOC_MAP), SOC_CORE, SOC_MAP)
+# app di "pick'em" / fantasy (PrizePicks, Underdog...): mettono tutte le linee a quota fissa 2.00 (+100),
+# non sono quote vere di un bookmaker e falsano il valore. Si scartano.
+DFS = ("prizepicks", "underdog", "sleeper", "betr", "dabble", "pick6", "parlayplay", "chalkboard", "boom", "fliff",
+       "splash", "ownersbox", "hotstreak", "jockmkt", "epick", "vivid", "drafters", "rebet", "sportsbattle")
 ITALIAN = ("lottomatica", "williamhill_it", "snai", "eurobet", "sisal", "goldbet", "bet365_it", "betflag", "planetwin365")
 STATS = {"requests": 0, "used_today": None}
 
@@ -142,6 +146,12 @@ def event_props(event_id, sport=NBA, markets=None, core=None, mapping=None):
     lines = defaultdict(lambda: {"over": (0, ""), "under": (0, ""), "books": set(), "pairs": defaultdict(dict), "it": None})
     for bk in data.get("bookmakers", []) or []:
         bkey = bk.get("key") or bk.get("title") or ""
+        if any(x in (bkey + " " + str(bk.get("title") or "")).lower().replace(" ", "") for x in DFS):
+            continue
+        # libro "pick'em" non dichiarato: tutte le quote identiche a 2.00
+        prices = {_dec(o.get("price")) for mk in bk.get("markets", []) or [] for o in mk.get("outcomes", []) or []}
+        if prices and prices <= {2.0, None}:
+            continue
         for mk in bk.get("markets", []) or []:
             mkey = str(mk.get("key") or "")
             m = mp.get(mkey)

@@ -12,11 +12,18 @@ import requests
 
 from . import models
 
-MIN_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 3.5, 2.6
+MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
 MK_IT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A",
          "blk": "stoppate", "stl": "rubate", "sot": "tiri in porta", "shots": "tiri", "rec_yds": "yard ricevute", "rush_yds": "yard corse",
-         "pass_yds": "yard passate", "rec": "ricezioni", "h": "valide", "p_k": "strikeout"}
+         "pass_yds": "yard passate", "rec": "ricezioni", "h": "valide", "p_k": "strikeout",
+         "sb": "rubate+stoppate", "q1p": "punti 1° quarto", "q1r": "rimbalzi 1° quarto", "q1a": "assist 1° quarto",
+         "fc": "falli commessi", "fs": "falli subiti", "g": "gol", "a": "assist", "ga": "gol+assist", "goa": "gol o assist",
+         "card": "cartellino", "dd": "doppia doppia", "tdd": "tripla doppia", "td": "touchdown", "hr": "fuoricampo",
+         "rush_att": "corse", "pass_td": "TD passati", "pass_cmp": "passaggi completati", "pass_att": "passaggi tentati",
+         "rr_yds": "yard corse+ricevute", "pr_yds": "yard passate+corse", "hrr": "valide+punti+RBI", "r": "punti segnati",
+         "rbi": "RBI", "tb": "basi totali", "gs": "partente"}
+SKIP = {"tov"}  # mercati che in Italia non si giocano
 
 
 def _keys():
@@ -24,13 +31,17 @@ def _keys():
 
 
 def _send(text):
-    tok, chat = _keys()
-    try:
-        r = requests.post("https://api.telegram.org/bot%s/sendMessage" % tok, timeout=20,
-                          json={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True})
-        return r.status_code == 200
-    except requests.RequestException:
-        return False
+    """Manda a tutte le chat in TELEGRAM_CHAT (piu' ID separati da virgola). Riuscito se almeno una riceve."""
+    tok, chats = _keys()
+    ok = False
+    for chat in [c.strip() for c in chats.split(",") if c.strip()]:
+        try:
+            r = requests.post("https://api.telegram.org/bot%s/sendMessage" % tok, timeout=20,
+                              json={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True})
+            ok = ok or r.status_code == 200
+        except requests.RequestException:
+            pass
+    return ok
 
 
 def _esc(s):
@@ -53,11 +64,11 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
             q = od[i]
             pb = 0.5 * p + 0.5 * inv[i] / tot
             e = pb * q - 1
-            if e >= min_ev and q <= MAX_ODDS_TEAM:
+            if min_ev <= e <= MAX_EV and q <= MAX_ODDS_TEAM:
                 out.append({"k": "%s|1x2|%d" % (m["id"], i), "e": e, "t": m["t"], "sport": "soccer", "g": m["id"], "kind": "1x2",
                             "side": LABEL_1X2[i], "q": q, "p": pb, "label": "%s – %s: %s" % (m["h"], m["a"], LABEL_1X2[i]),
-                            "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> · modello %d%% · valore +%d%%" % (
-                                _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(e * 100))})
+                            "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
+                                _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(inv[i] / tot * 100), round(e * 100))})
     # prop dei giocatori con quota del bookmaker (solo over: in Italia gli under ci sono solo per la NFL)
     for sp, icon in (("nba", "🏀"), ("nfl", "🏈"), ("mlb", "⚾"), ("soccer", "⚽")):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
@@ -66,28 +77,34 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
             if not (t0 < t[:16] <= t1) or (p_.get("st") or "").lower().startswith(("out", "doubt", "assente")):
                 continue
             for mk, row in (p_.get("odds") or {}).items():
-                if mk not in p_.get("mk", {}) or not row or not row[1]:
+                if mk in SKIP or mk not in p_.get("mk", {}) or not row or not row[1]:
                     continue
                 line, over, under = row[0], row[1], row[2] if len(row) > 2 else None
+                fair = row[4] if len(row) > 4 else None
+                nb = row[5] if len(row) > 5 else 0
                 mu, r = p_["mk"][mk]
                 if mk in models.BERNOULLI or mk in ("dd", "tdd", "gs", "td", "hr", "goa", "card"):
                     pm = 1 - pow(2.718281828, -mu)
                 else:
                     pm = models.prob_over(float(line), mu, r)
-                imp = (1 / over) / ((1 / over) + (1 / under)) if under else 1 / over / 1.05
+                # probabilita' del mercato: quella "giusta" mediana dei bookmaker con over e under;
+                # senza almeno un bookmaker con entrambe le quote la giocata non e' affidabile e non si manda
+                if not fair or not nb:
+                    continue
+                imp = fair
                 pb = 0.5 * pm + 0.5 * imp
                 e = pb * over - 1
-                if e >= min_ev and over <= MAX_ODDS_PROP:
+                if min_ev <= e <= MAX_EV and over <= MAX_ODDS_PROP:
                     out.append({"k": "%s|%s|%s" % (p_["g"], p_["id"], mk), "e": e, "t": t, "sport": sp, "g": p_["g"], "kind": "prop",
                                 "pid": p_["id"], "m": mk, "line": float(line), "q": over, "p": pb,
                                 "label": "%s Over %s %s" % (p_["n"], line, MK_IT.get(mk, mk)),
-                                "txt": "%s <b>%s</b> (%s vs %s)\nOver %s %s @ <b>%.2f</b> · modello %d%% · valore +%d%%" % (
+                                "txt": "%s <b>%s</b> (%s vs %s)\nOver %s %s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
                                     icon, _esc(p_["n"]), _esc(p_.get("t", "")), _esc(p_.get("o", "")), line, MK_IT.get(mk, mk), over,
-                                    round(pm * 100), round(e * 100))})
+                                    round(pm * 100), round(imp * 100), round(e * 100))})
     return sorted(out, key=lambda x: -x["e"])
 
 
-def run(app, state, now, log=print, max_items=8):
+def run(app, state, now, log=print, max_items=5):
     tok, chat = _keys()
     if not tok or not chat:
         log("Telegram: segreti non impostati, avvisi spenti")
@@ -103,7 +120,16 @@ def run(app, state, now, log=print, max_items=8):
     old = (now - dt.timedelta(days=3)).strftime("%Y-%m-%d")
     for k in [k for k, d in sent.items() if d < old]:
         del sent[k]
-    new = [c for c in candidates(app, now) if c["k"] not in sent][:max_items]
+    new, per_g, per_p = [], {}, set()
+    for c in candidates(app, now):
+        if c["k"] in sent or len(new) >= max_items:
+            continue
+        pk = (c["g"], c.get("pid"))
+        if c.get("pid") and pk in per_p or per_g.get(c["g"], 0) >= 2:
+            continue
+        per_p.add(pk)
+        per_g[c["g"]] = per_g.get(c["g"], 0) + 1
+        new.append(c)
     if not new:
         log("Telegram: nessuna giocata nuova da avvisare")
         return

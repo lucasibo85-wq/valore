@@ -9,7 +9,7 @@ const MARKETS = {
     ['pts', 'Punti', ['pts']], ['reb', 'Rimbalzi', ['reb']], ['ast', 'Assist', ['ast']],
     ['fg3m', 'Triple', ['fg3m']], ['blk', 'Stoppate', ['blk']], ['stl', 'Rubate', ['stl']],
     ['pra', 'P+R+A', ['pts', 'reb', 'ast']], ['pr', 'P+R', ['pts', 'reb']], ['pa', 'P+A', ['pts', 'ast']],
-    ['ra', 'R+A', ['reb', 'ast']], ['sb', 'Rub+Stop', ['stl', 'blk']], ['tov', 'Palle perse', ['tov']],
+    ['ra', 'R+A', ['reb', 'ast']], ['sb', 'Rub+Stop', ['stl', 'blk']],
     ['dd', 'Doppia doppia', ['pts', 'reb', 'ast', 'stl', 'blk']], ['tdd', 'Tripla doppia', ['pts', 'reb', 'ast', 'stl', 'blk']],
     ['q1p', '1Q Punti', ['q1p']], ['q1r', '1Q Rimbalzi', ['q1r']], ['q1a', '1Q Assist', ['q1a']],
   ],
@@ -1756,7 +1756,7 @@ function viewStato() {
   const F = C.factors || {};
   const nK = n => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + 'k' : String(n);
   const calHdr = `<div class="calg calh"><span>Mercato</span><span>N</span><span>Errore</span><span>Prev → Reale</span><span>Corr.</span></div>`;
-  const calRows = (sport) => Object.entries(C[sport] || {}).sort((a, b) => b[1].n - a[1].n).map(([m, r]) => `<div class="calg">
+  const calRows = (sport) => Object.entries(C[sport] || {}).filter(([m]) => m !== 'tov').sort((a, b) => b[1].n - a[1].n).map(([m, r]) => `<div class="calg">
       <span class="b calm">${esc(mkLabel(sport, m))}</span><span class="mono">${nK(r.n)}</span>
       <span class="mono" style="color:${Math.abs(r.bias || 0) <= 0.04 ? 'var(--model)' : 'var(--book)'}">${r.bias == null ? '—' : sgn(r.bias)}</span>
       <span class="mono">${pct(r.p)} → <span style="color:${Math.abs(r.p - r.y) <= 0.03 ? 'var(--text)' : 'var(--book)'}">${pct(r.y)}</span></span><span class="mono">${F[sport] && F[sport][m] ? '×' + F[sport][m].toFixed(2) : '—'}</span></div>`).join('');
@@ -2532,7 +2532,7 @@ const rowHome = (sport, r) => { const v = r[homeIdx(sport)]; return v === undefi
 /** Storico della difesa avversaria (NBA), come il "Matchup" di Props: giocatore per giocatore, partita per partita,
     cosa hanno fatto contro questa difesa quelli del ruolo scelto, con la linea del bookmaker (se archiviata) o la loro media */
 const dvpHistOk = p => !!(S.hist && S.hist.nba_dvph && S.hist.nba_dvph[p.o]);
-const DVP_MK = ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl', 'tov', 'sb'];
+const DVP_MK = ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl', 'sb'];
 function dvpHistCard(p, m) {
   const H = S.hist.nba_dvph[p.o] || [];
   const pg = S.dvpPos || posGroup(p.pos) || 'G';
@@ -2971,7 +2971,7 @@ function viewCard(sport, id, g) {
 // ------------------------------------------------------------------ vista: incolla quote
 const MK_WORDS = {
   nba: [['tripla doppia', 'tdd'], ['triple double', 'tdd'], ['triple-double', 'tdd'], ['doppia doppia', 'dd'], ['double double', 'dd'], ['double-double', 'dd'], ['p+r+a', 'pra'], ['pra', 'pra'], ['punti+rimbalzi+assist', 'pra'], ['punti rimbalzi assist', 'pra'], ['p+r', 'pr'], ['punti+rimbalzi', 'pr'], ['p+a', 'pa'], ['punti+assist', 'pa'],
-    ['r+a', 'ra'], ['rimbalzi+assist', 'ra'], ['rub+stop', 'sb'], ['stocks', 'sb'], ['palle perse', 'tov'], ['turnovers', 'tov'], ['tov', 'tov'],
+    ['r+a', 'ra'], ['rimbalzi+assist', 'ra'], ['rub+stop', 'sb'], ['stocks', 'sb'], 
     ['tiri da tre', 'fg3m'], ['triple', 'fg3m'], ['tripla', 'fg3m'], ['threes', 'fg3m'], ['3pt', 'fg3m'], ['3pm', 'fg3m'],
     ['stoppate', 'blk'], ['stoppata', 'blk'], ['blocks', 'blk'], ['blk', 'blk'], ['rubate', 'stl'], ['rubata', 'stl'], ['steals', 'stl'], ['stl', 'stl'],
     ['rimbalzi', 'reb'], ['rebounds', 'reb'], ['reb', 'reb'], ['punti', 'pts'], ['points', 'pts'], ['pts', 'pts'], ['assist', 'ast'], ['ast', 'ast'], ['pr', 'pr'], ['pa', 'pa'], ['ra', 'ra']],

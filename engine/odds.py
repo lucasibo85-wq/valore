@@ -21,7 +21,7 @@ SOCCER_KEYS = {
 NBA_MARKET_MAP = {
     "player_points": "pts", "player_rebounds": "reb", "player_assists": "ast",
     "player_steals": "stl", "player_blocks": "blk", "player_threes": "fg3m",
-    "player_turnovers": "tov", "player_points_rebounds_assists": "pra",
+    "player_points_rebounds_assists": "pra",
     "player_points_rebounds": "pr", "player_points_assists": "pa",
     "player_rebounds_assists": "ra", "player_blocks_steals": "sb",
     "player_double_double": "dd", "player_triple_double": "tdd",
