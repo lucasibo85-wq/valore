@@ -4,6 +4,12 @@
     "backfill_days": 1100,
     "history_days": 1150
   },
+  "eul": {
+    "enabled": true,
+    "seasons": 3,
+    "boxes_per_run": 400,
+    "days_ahead": 3
+  },
   "soccer": {
     "enabled": true,
     "backfill_days": 300,
@@ -106,11 +112,12 @@
       "player_points"
     ],
     "soccer_prop_regions": "us",
-    "soccer_prop_markets": []
+    "soccer_prop_markets": [],
+    "eul_lines": true
   },
   "nhl": {
     "enabled": false,
     "backfill_days": 400,
     "days_ahead": 2
   }
-}
+}

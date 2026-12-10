@@ -70,7 +70,7 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
                             "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
                                 _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(inv[i] / tot * 100), round(e * 100))})
     # prop dei giocatori con quota del bookmaker (solo over: in Italia gli under ci sono solo per la NFL)
-    for sp, icon in (("nba", "🏀"), ("nfl", "🏈"), ("mlb", "⚾"), ("soccer", "⚽")):
+    for sp, icon in (("nba", "🏀"), ("eul", "🇪🇺🏀"), ("nfl", "🏈"), ("mlb", "⚾"), ("soccer", "⚽")):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):
             t = t_of.get(p_["g"], "")

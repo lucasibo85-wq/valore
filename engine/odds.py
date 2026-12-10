@@ -120,6 +120,35 @@ def soccer_h2h(league, region):
     return out, _remaining(h)
 
 
+def basket_lines(sport_key, region):
+    """Vincente, handicap e totale di una lega di basket (es. basketball_euroleague).
+    Migliore quota per il vincente, handicap e totale mediani. Costo: 3 crediti per regione."""
+    if not key():
+        return [], None
+    data, h = get_json(BASE + sport_key + "/odds", params={
+        "apiKey": key(), "regions": region, "markets": "h2h,spreads,totals", "oddsFormat": "decimal"})
+    out = []
+    for ev in data or []:
+        mh = ma = (0, "")
+        sps, tots = [], []
+        for bk in ev.get("bookmakers", []):
+            for mk in bk.get("markets", []):
+                for o in mk.get("outcomes", []):
+                    if mk.get("key") == "h2h":
+                        if o["name"] == ev["home_team"] and o["price"] > mh[0]:
+                            mh = (o["price"], bk.get("title", ""))
+                        elif o["name"] == ev["away_team"] and o["price"] > ma[0]:
+                            ma = (o["price"], bk.get("title", ""))
+                    elif mk.get("key") == "spreads" and o["name"] == ev["home_team"] and o.get("point") is not None:
+                        sps.append(float(o["point"]))
+                    elif mk.get("key") == "totals" and str(o["name"]).lower() == "over" and o.get("point") is not None:
+                        tots.append(float(o["point"]))
+        out.append({"home_team": ev["home_team"], "away_team": ev["away_team"], "time": ev.get("commence_time", ""),
+                    "h": mh[0] or None, "a": ma[0] or None, "book": mh[1] or ma[1],
+                    "spread": _median(sps), "ou": _median(tots)})
+    return out, _remaining(h)
+
+
 SOCCER_PROP_MAP = {
     "player_shots_on_target": "sot", "player_shots": "shots", "player_assists": "a",
     "player_goal_scorer_anytime": "g", "player_to_receive_card": "card",

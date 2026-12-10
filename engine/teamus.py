@@ -10,7 +10,7 @@ import math
 
 from . import models
 
-SD = {"nba": (12.5, 18.0, 11.0), "nfl": (13.5, 10.5, 7.5)}  # margine, totale, totale squadra
+SD = {"nba": (12.5, 18.0, 11.0), "nfl": (13.5, 10.5, 7.5), "eul": (11.0, 16.0, 10.0)}  # margine, totale, totale squadra
 
 
 def _phi(x):
@@ -39,7 +39,7 @@ def normal_markets(sport, mh, ma, home_line=None, total_line=None):
     add("ml1", g, "1 · casa", ph)
     add("ml2", g, "2 · ospite", 1 - ph)
     g = "Handicap"
-    center = home_line if home_line is not None else -margin
+    center = home_line if home_line is not None else _half(-margin)
     center = _half(center) if float(center).is_integer() else center
     steps = (-7, -3, 0, 3, 7) if sport == "nfl" else (-8, -4, 0, 4, 8)
     for d in steps:

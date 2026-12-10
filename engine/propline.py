@@ -42,7 +42,9 @@ SOC_MAP = dict(odds.SOCCER_PROP_MAP)
 SOC_CORE = ["player_shots_on_target", "player_goal_scorer_anytime"]
 # per sport: chiave PropLine, mercati richiesti, mercati di riserva, traduzione nei mercati dell'app
 SPORTS = {"nba": (NBA, NBA_MARKETS, NBA_CORE, MAP), "nfl": (NFL, list(NFL_MAP), NFL_CORE, NFL_MAP),
-          "mlb": (MLB, list(MLB_MAP), MLB_CORE, MLB_MAP), "nhl": (NHL, list(NHL_MAP), NHL_CORE, NHL_MAP)}
+          "mlb": (MLB, list(MLB_MAP), MLB_CORE, MLB_MAP), "nhl": (NHL, list(NHL_MAP), NHL_CORE, NHL_MAP),
+          # Eurolega: stessi mercati dell'NBA (senza 1° quarto); si usa solo se PropLine la elenca
+          "eul": ("basketball_euroleague", [m for m in NBA_MARKETS if not m.endswith("_q1")], NBA_CORE, MAP)}
 SOCCER = (list(SOC_MAP), SOC_CORE, SOC_MAP)
 # app di "pick'em" / fantasy (PrizePicks, Underdog...): mettono tutte le linee a quota fissa 2.00 (+100),
 # non sono quote vere di un bookmaker e falsano il valore. Si scartano.

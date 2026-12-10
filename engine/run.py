@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import calib, espn, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
+from . import calib, espn, euroleague, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -196,6 +196,14 @@ def main():
         state["scan"][sp] = iso(today - dt.timedelta(days=2))
         log("%s: %d partite nuove da leggere" % (sp.upper(), n_new))
 
+    # ---------------- Eurolega (API ufficiale gratuita: calendario e tabellini, formato come l'NBA)
+    eul_on = bool(cfg.get("eul", {}).get("enabled"))
+    eul_logs = store.read_csv("eul_logs.csv") if eul_on else []
+    if eul_on:
+        processed.setdefault("eul", set())
+        upcoming += safe("Eurolega", euroleague.update, state, today, int(cfg["eul"].get("days_ahead", ahead + 1)), teams, eul_logs,
+                         matches, match_by_gid, processed["eul"], cfg["eul"], log) or []
+
     # ---------------- Tennis (risultati per il modello Elo)
     t_matches, t_up = [], []
     if cfg.get("tennis", {}).get("enabled"):
@@ -349,8 +357,9 @@ def main():
     for sp in US:
         us_logs[sp] = [r for r in us_logs[sp] if r["date"] >= cutoff]
     t_matches = [m for m in t_matches if m["date"][:10] >= cutoff]
-    matches = [m for m in matches if m["date"] >= (cutoff_nba if m.get("sport") == "nba" else cutoff)]
-    keep = set(r["gid"] for r in nba_logs) | set(r["gid"] for r in soc_logs) | set(m["gid"] for m in matches)
+    matches = [m for m in matches if m["date"] >= (cutoff_nba if m.get("sport") in ("nba", "eul") else cutoff)]
+    eul_logs = [r for r in eul_logs if r["date"] >= cutoff_nba]
+    keep = set(r["gid"] for r in nba_logs) | set(r["gid"] for r in soc_logs) | set(m["gid"] for m in matches) | set(r["gid"] for r in eul_logs)
     for sp in US:
         keep |= set(r["gid"] for r in us_logs[sp])
     for k in processed:
@@ -360,7 +369,7 @@ def main():
     previews = {}
     soon = (now + dt.timedelta(hours=40)).isoformat()
     for sport, path, league, ev in upcoming:
-        if ev["date"][:19] <= soon or sport == "nfl":
+        if sport != "eul" and (ev["date"][:19] <= soon or sport == "nfl"):
             summ = espn.summary(path, ev["id"])
             if summ:
                 previews[ev["id"]] = {
@@ -425,6 +434,8 @@ def main():
     store.write_csv("matches.csv", sorted(matches, key=lambda m: (m["date"], m["gid"])), store.MATCH_COLS)
     for sp in US:
         store.write_csv(sp + "_logs.csv", sorted(us_logs[sp], key=lambda r: (r["date"], r["gid"])), props.cols(sp))
+    if eul_on:
+        store.write_csv("eul_logs.csv", sorted(eul_logs, key=lambda r: (r["date"], r["gid"])), store.NBA_COLS)
     if cfg.get("tennis", {}).get("enabled"):
         store.write_csv("tennis.csv", sorted(t_matches, key=lambda m: (m["date"], m["gid"])), tennis.COLS)
     state["processed"] = {k: sorted(v) for k, v in processed.items()}
@@ -454,6 +465,24 @@ def main():
     if cfg["nba"].get("enabled"):
         safe("NBA", build_nba, app, nba_logs, upcoming, previews, teams, today, odds_cache, hist, calib_factors(state, "nba"), matches,
              store.read_json("lines_hist.json", {}))
+    if eul_on:
+        app["eul"] = {"games": [], "players": []}
+        hist["eul"] = {}
+        for s_, p_, l_, ev_ in upcoming:  # quote di partita (The Odds API), se scaricate
+            if s_ == "eul" and (odds_cache.get("eul_g") or {}).get(ev_["id"]):
+                ev_["odds"] = odds_cache["eul_g"][ev_["id"]]
+        safe("Eurolega", build_nba, app, eul_logs, upcoming, previews, teams, today, odds_cache, hist, calib_factors(state, "eul"), matches,
+             None, "eul")
+        ph_ = state.get("eul_photos", {})
+        lg_ = {t: v.get("logo") for t, v in teams.get("eul", {}).items()}
+        for p_ in app["eul"]["players"]:
+            if ph_.get(p_["id"]):
+                p_["ph"] = ph_[p_["id"]]
+        app["eulTeams"] = {t: v for t, v in lg_.items() if v}
+        for g_ in app["eul"]["games"]:
+            g_["hlg"], g_["alg"] = lg_.get(g_["hi"], ""), lg_.get(g_["ai"], "")
+            g_["hn"] = teams["eul"].get(g_["hi"], {}).get("name", g_.get("hn"))
+            g_["an"] = teams["eul"].get(g_["ai"], {}).get("name", g_.get("an"))
     if cfg["soccer"].get("enabled"):
         safe("calcio", build_soccer, app, soc_logs, matches, upcoming, previews, teams, today, odds_cache, hist,
              calib_factors(state, "soccer"))
@@ -462,12 +491,14 @@ def main():
             ph = store.read_json("photos.json", {})
             safe("foto", photos.fill, app["soccer"]["players"], ph, today, int(cfg["soccer"].get("photos_per_run", 80)), log)
             store.write_json("photos.json", ph, compact=True)
-    results = safe("risultati", build_results, nba_logs, soc_logs, matches, today, us_logs, t_matches) or {"nba": {}, "soccer": {}}
+    results = safe("risultati", build_results, nba_logs, soc_logs, matches, today, us_logs, t_matches, eul_logs) or {"nba": {}, "soccer": {}}
     # autocalibrazione: prima misura le previsioni passate, poi salva quelle nuove
     ev_logs = {"nba": nba_logs, "soccer": soc_logs}
+    if eul_on:
+        ev_logs["eul"] = eul_logs
     ev_logs.update(us_logs)
     safe("calibrazione", calib.evaluate, state, ev_logs, results, today)
-    safe("calibrazione", calib.record, state, app, now, {sp: calib_factors(state, sp) for sp in ("nba", "soccer", "nfl", "mlb", "nhl")})
+    safe("calibrazione", calib.record, state, app, now, {sp: calib_factors(state, sp) for sp in ("nba", "soccer", "nfl", "mlb", "nhl", "eul")})
     diag = safe("diagnostica", build_diag, cfg, app, nba_logs, soc_logs, matches, upcoming, state, today) or {}
     diag["calib"] = safe("diagnostica", calib.report, state, today)
     safe("quote d'apertura", opening_odds, app, now)
@@ -519,7 +550,7 @@ def team_pages(app, matches, teams):
     """Medie delle squadre delle prossime partite (ultime 10 in casa e 10 in trasferta) e ultime 8 partite:
     servono alla pagina squadra dell'app."""
     out = {}
-    lists = [("soccer", app.get("soccer", {}).get("matches", []))] + [(sp, app.get(sp, {}).get("games", [])) for sp in ("nba", "nfl", "mlb")]
+    lists = [("soccer", app.get("soccer", {}).get("matches", []))] + [(sp, app.get(sp, {}).get("games", [])) for sp in ("nba", "nfl", "mlb", "eul")]
     for sp, games in lists:
         tids = set()
         for g in games:
@@ -580,7 +611,7 @@ def opening_odds(app, now):
                 oo[k]["h"] = h[-16:]
             if len(oo[k]["h"]) >= 2:
                 m["oh"] = oo[k]["h"]
-    for sp in ("nba", "nfl", "mlb", "soccer"):
+    for sp in ("nba", "nfl", "mlb", "soccer", "eul"):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):
             for mk, row in (p_.get("odds") or {}).items():
@@ -601,7 +632,7 @@ def pregame_snapshots(app, now):
     pg = store.read_json("pregame.json", {})
     t_now = now.strftime("%Y-%m-%dT%H:%M")
     keep = (now - dt.timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")
-    lists = [("soccer", app.get("soccer", {}).get("matches", []))] + [(sp, app.get(sp, {}).get("games", [])) for sp in ("nba", "nfl", "mlb")]
+    lists = [("soccer", app.get("soccer", {}).get("matches", []))] + [(sp, app.get(sp, {}).get("games", [])) for sp in ("nba", "nfl", "mlb", "eul")]
     for sp, games in lists:
         players = app.get(sp, {}).get("players", [])
         for g in games:
@@ -658,7 +689,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
     for gid in [g for g in evst if g not in up_ids]:
         del evst[gid]
     # si parte dalle quote gia' salvate delle partite ancora da giocare
-    new = {k: {gid: v for gid, v in (cache.get(k) or {}).items() if gid in up_ids} for k in ("soccer", "nba", "soccer_props", "nfl", "mlb", "nhl")}
+    new = {k: {gid: v for gid, v in (cache.get(k) or {}).items() if gid in up_ids} for k in ("soccer", "nba", "soccer_props", "nfl", "mlb", "nhl", "eul", "eul_g")}
 
     def remember_rem(rem):
         if rem is not None:
@@ -735,6 +766,16 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
             if ev_due:
                 skey, mk, core, mp = propline.SPORTS[sp]
                 groups.append((sp, skey, ev_due, mk, core, mp, teams.get(sp, {})))
+        # Eurolega: solo se PropLine la offre (elenco sport controllato una volta al giorno)
+        eul_due = [e for s_, p_, l_, e in upcoming if s_ == "eul" and pl_due(e)]
+        if eul_due:
+            avail_e = set(state.get("propline_sports", {}).get("keys") or [])
+            if not avail_e or state.get("propline_sports", {}).get("date") != iso(today):
+                avail_e = set(propline.sports())
+                state["propline_sports"] = {"date": iso(today), "keys": sorted(avail_e)}
+            skey, mk, core, mp = propline.SPORTS["eul"]
+            if skey in avail_e:
+                groups.append(("eul", skey, eul_due, mk, core, mp, teams.get("eul", {})))
         soc_due = defaultdict(list)
         for s_, p_, l_, e in upcoming:
             if s_ == "soccer" and l_ in odds.SOCCER_KEYS and pl_due(e):
@@ -760,7 +801,9 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                     break
                 hn = tnames.get(ev["home"]["id"], {}).get("name", "") or ev["home"].get("name", "")
                 an = tnames.get(ev["away"]["id"], {}).get("name", "") or ev["away"].get("name", "")
-                thr = 0.5 if ck != "soccer_props" else 0.34
+                thr = 0.5 if ck not in ("soccer_props", "eul") else 0.34
+                if ck == "eul":  # nomi senza sponsor
+                    hn, an = ev["home"].get("short") or hn, ev["away"].get("short") or an
                 match = _match_event(pevs, hn, an, thr) if pevs else None
                 if not match and not fresh_ev:
                     pevs, fresh_ev = pl_events(skey, True), True  # partita nuova: elenco aggiornato
@@ -798,6 +841,29 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
             if rows:
                 new["nba"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0)] for r in rows]
             log("Quote NBA %s – %s: %d linee" % (an, hn, len(rows)))
+
+    # ---- Eurolega: vincente, handicap e totale (3 crediti), una volta ogni refresh_hours se ci sono partite entro 36 ore
+    eul_soon = [e for s_, p_, l_, e in upcoming if s_ == "eul" and -0.25 <= hours_to(e) <= 36]
+    est = state.setdefault("eul_lines", {})
+    eul_fresh = est.get("t") and (now - dt.datetime.fromisoformat(est["t"])).total_seconds() < float(oc.get("eul_refresh_hours", 12)) * 3600
+    ecost = 3 * len(oc.get("eul_regions", "eu").split(","))
+    if odds.key() and eul_soon and not eul_fresh and oc.get("eul_lines", True) and st["used"] + ecost <= budget:
+        odds.LAST["cost"] = None
+        rows, rem = odds.basket_lines("basketball_euroleague", oc.get("eul_regions", "eu"))
+        st["used"] += odds.LAST["cost"] if odds.LAST.get("cost") is not None else ecost
+        remember_rem(rem)
+        est["t"] = now.replace(microsecond=0).isoformat()
+        def sim_t(t, nm):  # nome completo con sponsor o nome breve, il migliore dei due
+            return max(odds.similar(t.get("name", ""), nm), odds.similar(t.get("short", ""), nm))
+        for ev in eul_soon:
+            best, sc = None, 0.0
+            for o in rows:
+                a_, b_ = sim_t(ev["home"], o["home_team"]), sim_t(ev["away"], o["away_team"])
+                if a_ >= 0.4 and b_ >= 0.4 and a_ + b_ > sc:
+                    best, sc = o, a_ + b_
+            if best:
+                new["eul_g"][ev["id"]] = {"h": best["h"], "a": best["a"], "spread": best["spread"], "ou": best["ou"], "book": best["book"]}
+        log("Quote Eurolega: %d partite su %d" % (sum(1 for e in eul_soon if e["id"] in new["eul_g"]), len(eul_soon)))
 
     # ---- calcio 1X2 (con i crediti che avanzano, una volta ogni refresh_hours): solo i campionati
     # che The Odds API copre, prima quelli principali
@@ -898,7 +964,7 @@ def spread_home(odds, home_abbr, away_abbr):
     return float(sp) if sp not in (None, "") else None
 
 
-def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, calib=None, matches=None, lines_hist=None):
+def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, calib=None, matches=None, lines_hist=None, bsp="nba"):
     """Proiezioni NBA.
 
     1. Tasso per minuto pesato sulle partite recenti, corretto verso la media del ruolo.
@@ -909,7 +975,10 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
     4. Coerenza con la squadra: la somma delle proiezioni deve tornare con i punti attesi della squadra
        (dalle quote ESPN se presenti, altrimenti dalla media), lo stesso per rimbalzi e assist.
     5. Autocalibrazione: correzione per mercato in base agli errori delle ultime settimane.
+    Vale anche per l'Eurolega (bsp="eul"): partite da 40 minuti, quindi 200 minuti di squadra.
     """
+    team_min = 240 if bsp == "nba" else 200
+    s_month = 10 if bsp == "nba" else 9
     if not logs:
         return
     calib = calib or {}
@@ -921,7 +990,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
     if len(set(r["gid"] for r in logs if r["date"] >= since_opp)) < 300:
         since_opp = since_long
     opp_f, home_f = models.opponent_factors(logs, markets, since_opp, k=15)
-    season_start = dt.date(today.year if today.month >= 10 else today.year - 1, 10, 1).isoformat()
+    season_start = dt.date(today.year if today.month >= s_month else today.year - 1, s_month, 1).isoformat()
 
     by_player = defaultdict(list)
     tg_set = defaultdict(dict)
@@ -951,14 +1020,14 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
         team_avg[t] = {b: sum(r_[b] for r_ in rows) / len(rows) for b in base}
         team_avg[t]["allowed"] = sum(allowed) / len(allowed) if allowed else team_avg[t]["pts"]
     lg_pts = sum(v["pts"] for v in team_avg.values()) / max(1, len(team_avg))
-    nba_m = [m for m in (matches or []) if m.get("sport") == "nba"]
+    nba_m = [m for m in (matches or []) if m.get("sport") == bsp]
     tstr = models.team_strengths(nba_m, iso(today), half_life_days=60, prior_games=6) if nba_m else None
 
-    tabbr = lambda tid: teams["nba"].get(tid, {}).get("abbr", "?")
+    tabbr = lambda tid: teams[bsp].get(tid, {}).get("abbr", "?")
     # quanto concede ogni difesa per mercato (1 = media): serve alla classifica DvP nell'app
     # solo le 30 squadre vere (con almeno 10 partite nell'archivio): fuori All-Star e squadre di esibizione
     real_t = [t for t in opp_f if tabbr(t) != "?" and len(team_games.get(t, [])) >= 10]
-    app["nba"]["dvp"] = {m: {tabbr(t): round(opp_f[t].get(m, 1.0), 3) for t in real_t} for m in markets}
+    app[bsp]["dvp"] = {m: {tabbr(t): round(opp_f[t].get(m, 1.0), 3) for t in real_t} for m in markets}
     # storico della difesa per ruolo: cosa ha concesso ogni squadra a guardie, ali e centri nelle ultime 10 partite
     # [data, avversario, in casa, {G: [statistiche base], F: [...], C: [...]}] + media lega per partita per ruolo
     agg = defaultdict(lambda: defaultdict(lambda: [0.0] * len(base)))
@@ -996,14 +1065,14 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
             for i in range(len(base)):
                 lg_sum[pg][i] += v[i]
     n_tg = max(1, len(agg))
-    app["nba"]["dvpavg"] = {pg: [round(x / n_tg, 2) for x in v] for pg, v in lg_sum.items()}
+    app[bsp]["dvpavg"] = {pg: [round(x / n_tg, 2) for x in v] for pg, v in lg_sum.items()}
     by_def = defaultdict(list)
     for (d_tid, gid), d in agg.items():
         by_def[d_tid].append((meta_d[(d_tid, gid)], d, gid))
-    hist["nba_dvph"] = {}
+    hist[bsp + "_dvph"] = {}
     for d_tid in real_t:
         rows_ = sorted(by_def.get(d_tid, []), key=lambda x: x[0][0], reverse=True)[:10]
-        hist["nba_dvph"][tabbr(d_tid)] = [[m_[0], tabbr(m_[1]), m_[2], {pg: [int(x) for x in v] for pg, v in d.items()},
+        hist[bsp + "_dvph"][tabbr(d_tid)] = [[m_[0], tabbr(m_[1]), m_[2], {pg: [int(x) for x in v] for pg, v in d.items()},
                                              {pg: sorted(lst, key=lambda x: -x[1])[:4] for pg, lst in who[(d_tid, gid_)].items()}]
                                             for m_, d, gid_ in rows_]
     # quota del 1° quarto sul totale (lega): base per le proiezioni 1Q dei giocatori con pochi dati
@@ -1018,13 +1087,13 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
     for r in logs:
         if r["date"] >= since_d:
             by_pos[pos_group(r.get("pos", ""))].append(r)
-    app["nba"]["dvpp"] = {}
+    app[bsp]["dvpp"] = {}
     for pg, rows_ in by_pos.items():
         if pg and len(rows_) > 500:
             pf, _ = models.opponent_factors(rows_, markets, since_d, k=15)
-            app["nba"]["dvpp"][pg] = {m: {tabbr(t): round(pf[t].get(m, 1.0), 3) for t in real_t if t in pf} for m in markets}
+            app[bsp]["dvpp"][pg] = {m: {tabbr(t): round(pf[t].get(m, 1.0), 3) for t in real_t if t in pf} for m in markets}
     for sport, path, league, ev in upcoming:
-        if sport != "nba":
+        if sport != bsp:
             continue
         pv = previews.get(ev["id"], {})
         inj = pv.get("inj", {})
@@ -1033,15 +1102,15 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
         total = odds_ev.get("ou")
         hsp = spread_home(odds_ev, habbr, aabbr)
         game = {"id": ev["id"], "t": ev["date"], "h": habbr, "a": aabbr, "hi": ev["home"]["id"], "ai": ev["away"]["id"],
-                "fh": models.team_form(matches or [], "nba", ev["home"]["id"], ev["date"][:10]),
-                "fa": models.team_form(matches or [], "nba", ev["away"]["id"], ev["date"][:10]),
+                "fh": models.team_form(matches or [], bsp, ev["home"]["id"], ev["date"][:10]),
+                "fa": models.team_form(matches or [], bsp, ev["away"]["id"], ev["date"][:10]),
                 "hn": ev["home"]["name"], "an": ev["away"]["name"], "odds": ev.get("odds"), "tot": total, "sp": hsp}
         if ev.get("state") == "in":
             game["live"] = 1
-        hh = models.h2h_rows(matches or [], "nba", ev["home"]["id"], ev["away"]["id"])
+        hh = models.h2h_rows(matches or [], bsp, ev["home"]["id"], ev["away"]["id"])
         if hh:
             game["hh"] = hh
-        eo = pick_keys("nba", pv.get("pick"))
+        eo = pick_keys(bsp, pv.get("pick"))
         if eo:
             game["eo"] = eo
             game["eob"] = pv["pick"].get("book")
@@ -1049,10 +1118,10 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
         if tstr and hid_ in tstr["att"] and aid_ in tstr["att"]:
             mh = tstr["avg_h"] * tstr["att"][hid_] * tstr["def"][aid_]
             ma = tstr["avg_a"] * tstr["att"][aid_] * tstr["def"][hid_]
-            game.update({"mh": round(mh, 1), "ma": round(ma, 1), "mk": teamus.normal_markets("nba", mh, ma, hsp, total)})
-        app["nba"]["games"].append(game)
+            game.update({"mh": round(mh, 1), "ma": round(ma, 1), "mk": teamus.normal_markets(bsp, mh, ma, hsp, total)})
+        app[bsp]["games"].append(game)
         props = {}
-        for row in odds_cache.get("nba", {}).get(ev["id"], []):
+        for row in odds_cache.get(bsp, {}).get(ev["id"], []):
             props.setdefault(name_key(row[0]), {})[row[1]] = row[2:]
         for side, opp_side in (("home", "away"), ("away", "home")):
             tid, oid = ev[side]["id"], ev[opp_side]["id"]
@@ -1090,14 +1159,14 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
             # --- ridistribuzione dei minuti verso 240
             tot_min = sum(c["exp"] * c["av"] for c in cands)
             notes_team = []
-            if tot_min < 236:
-                free = 240 - tot_min
+            if tot_min < team_min - 4:
+                free = team_min - tot_min
                 room = {c["pid"]: max(0.0, 40 - c["exp"]) * (1 if c["exp"] >= 15 else 0.5) for c in cands}
                 rs = sum(room.values()) or 1.0
                 for c in cands:
                     c["add"] = min(room[c["pid"]], free * room[c["pid"]] / rs)
-            elif tot_min > 250:
-                k_ = 245 / tot_min
+            elif tot_min > team_min + 10:
+                k_ = (team_min + 5) / tot_min
                 for c in cands:
                     c["add"] = c["exp"] * (k_ - 1)
             for c in cands:
@@ -1200,9 +1269,9 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 od = props.get(name_key(p["n"]))
                 if od:
                     p["odds"] = od
-                app["nba"]["players"].append(p)
+                app[bsp]["players"].append(p)
                 # ultime 100 partite + tutte le sfide piu' vecchie contro l'avversario di oggi (H2H su 3 stagioni)
-                hist["nba"][c["pid"]] = [[r["date"], tabbr(r["opp"]), round(float(r["min"]))] + [int(float(r[b])) for b in base] + [int(float(r.get("home") or 0))] + q1_cols(r)
+                hist[bsp][c["pid"]] = [[r["date"], tabbr(r["opp"]), round(float(r["min"]))] + [int(float(r[b])) for b in base] + [int(float(r.get("home") or 0))] + q1_cols(r)
                                          for r in games[:100] + [g_ for g_ in games[100:] if g_["opp"] == oid]]
     # filtro "con / senza un compagno": per le squadre in programma, le date in cui ogni giocatore della
     # rotazione ha giocato CON QUELLA SQUADRA (cosi' nell'app si vedono le partite di uno senza l'altro)
@@ -1210,7 +1279,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
     tm = {}
     inj_all = {}
     for sport, path, league, ev in upcoming:
-        if sport != "nba":
+        if sport != bsp:
             continue
         inj_all.update(previews.get(ev["id"], {}).get("inj", {}))
         for side in ("home", "away"):
@@ -1230,7 +1299,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 rows_t.append([pid, g_all[0].get("name", "?"), round(avg_min, 1), inj_all.get(pid, ""), days])
             rows_t.sort(key=lambda x: -x[2])
             tm[ab] = rows_t[:15]
-    hist["nba_tm"] = tm
+    hist[bsp + "_tm"] = tm
 
 
 # ====================================================================== Calcio
@@ -1307,7 +1376,7 @@ def build_diag(cfg, app, nba_logs, soc_logs, matches, upcoming, state, today):
                  "nba_games": len(app.get("nba", {}).get("games", [])),
                  "nba_with_odds": len({p["g"] for p in app.get("nba", {}).get("players", []) if p.get("odds")}),
                  "props_games": {sp: [len({p["g"] for p in app.get(sp, {}).get("players", []) if p.get("odds")}),
-                                      len(app.get(sp, {}).get("games" if sp != "soccer" else "matches", []))] for sp in ("nba", "nfl", "mlb", "nhl", "soccer")}}
+                                      len(app.get(sp, {}).get("games" if sp != "soccer" else "matches", []))] for sp in ("nba", "nfl", "mlb", "nhl", "soccer", "eul")}}
     return {"generated": app["generated"], "soccer": lg, "nba": nb, "queue": len(state.get("queue", [])), "odds": odds_info}
 
 
@@ -1493,10 +1562,12 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
 
 
 # ====================================================================== risultati
-def build_results(nba_logs, soc_logs, matches, today, us_logs=None, t_matches=None):
+def build_results(nba_logs, soc_logs, matches, today, us_logs=None, t_matches=None, eul_logs=None):
     since = iso(today - dt.timedelta(days=21))
     us_logs = us_logs or {}
     out = {"nba": {}, "soccer": {}, "tennis": {}}
+    if eul_logs:
+        out["eul"] = {}
     for sp in us_logs:
         out[sp] = {}
     for m in matches:
@@ -1505,9 +1576,10 @@ def build_results(nba_logs, soc_logs, matches, today, us_logs=None, t_matches=No
             if m["sport"] == "soccer":
                 sc += [m.get(k) if m.get(k) not in (None, "") else None for k in ("hs1", "as1", "hc", "ac", "hk", "ak")]
             out[m["sport"]].setdefault(m["gid"], {"s": sc, "p": {}})
-    for r in nba_logs:
-        if r["date"] >= since and r["gid"] in out["nba"]:
-            out["nba"][r["gid"]]["p"][r["pid"]] = [round(float(r["min"]))] + [int(float(r[b])) for b in models.NBA_BASE]
+    for sp_, lg_ in (("nba", nba_logs), ("eul", eul_logs or [])):
+        for r in lg_:
+            if r["date"] >= since and r["gid"] in out.get(sp_, {}):
+                out[sp_][r["gid"]]["p"][r["pid"]] = [round(float(r["min"]))] + [int(float(r[b])) for b in models.NBA_BASE]
     for r in soc_logs:
         if r["date"] >= since and r["gid"] in out["soccer"]:
             out["soccer"][r["gid"]]["p"][r["pid"]] = [round(float(r["min"]))] + [int(float(r[b])) for b in models.SOC_BASE]

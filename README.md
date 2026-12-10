@@ -124,6 +124,14 @@ GitHub fa partire i giri programmati con molto ritardo (spesso ogni 4-8 ore). Pe
 ### Se un giorno passi a un piano quote a pagamento
 Non serve cambiare codice. Basta modificare `config.json`: alza `daily_credit_budget` (ad esempio 600 con 20.000 crediti al mese), abbassa `refresh_hours` (ad esempio 3) e aggiungi i mercati che ti interessano in `nba_prop_markets` e `soccer_prop_markets`. Le quote arrivano in automatico nelle schede dei giocatori e il valore viene calcolato da solo.
 
+## Eurolega
+
+Calendario e tabellini arrivano dall'API pubblica ufficiale dell'Eurolega (gratis, senza chiave). Il modello dei
+giocatori e' lo stesso dell'NBA (partite da 40 minuti, niente 1° quarto). Al primo avvio scarica le ultime 3 stagioni
+in qualche aggiornamento (400 tabellini per volta). Quote: vincente, handicap e totale da The Odds API (3 crediti,
+ogni 12 ore nei giorni con partite); prop dei giocatori da PropLine solo se il servizio offre l'Eurolega, altrimenti
+si inseriscono a mano. Per spegnerla: in `config.json` metti `"eul": {"enabled": false}`.
+
 ## Come funziona il modello (in breve)
 
 - **Giocatori:** tasso per minuto pesato sulle partite recenti, corretto verso la media del ruolo quando i dati sono pochi, moltiplicato per i minuti attesi. Poi entrano i fattori di contesto: quanto concede l'avversario in quella statistica, casa/trasferta e, nel calcio, l'arbitro per cartellini e falli. La distribuzione (binomiale negativa) tiene conto di quanto è variabile ogni giocatore.

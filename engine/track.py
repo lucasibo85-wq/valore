@@ -6,10 +6,12 @@ import datetime as dt
 
 from . import models, notify, props, store
 
-CAT_SP = {"soccer": "Calcio", "nba": "NBA", "nfl": "NFL", "mlb": "MLB"}
+CAT_SP = {"soccer": "Calcio", "nba": "NBA", "nfl": "NFL", "mlb": "MLB", "eul": "Eurolega"}
 
 
 def _markets(sp):
+    if sp == "eul":
+        return models.NBA_MARKETS
     if sp == "nba":
         mk = dict(models.NBA_MARKETS)
         mk.update({"q1p": ["q1p"], "q1r": ["q1r"], "q1a": ["q1a"]})
