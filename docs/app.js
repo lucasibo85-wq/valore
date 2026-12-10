@@ -1019,6 +1019,7 @@ function render(opts) {
   else if (parts[0] === 'preferiti') html = viewFavs();
   else if (parts[0] === 'stato') html = viewStato();
   else if (parts[0] === 'squadra') html = viewTeam(parts[1], parts[2]);
+  else if (parts[0] === 'box') html = viewBox(parts[1], parts[2], parts[3], q.pid);
   else if (parts[0] === 'partite') html = viewGames();
   else html = viewHome();
   // mentre si scrive in un campo di ricerca si aggiorna solo l'elenco: il campo (e la tastiera) restano dove sono
@@ -2639,8 +2640,94 @@ function barChart(sport, p, m, line, side, win, filt) {
   const ok = v => side === 'under' ? v < line : v > line;
   const ly = (line / max * H).toFixed(0);
   return `<div class="bars" style="height:${H + 4}px"><div class="bline" style="bottom:${ly}px"><span>${bern ? '' : line}</span></div>
-      ${vals.map(v => `<div class="bcol"><div class="bar2 ${!v ? 'zero' : ok(v) ? 'up' : 'dn'}" style="height:${Math.max(16, v / max * H).toFixed(0)}px"><b>${v}</b></div></div>`).join('')}</div>
-    <div class="blab ${rows.length > 12 ? 'sparse' : ''}">${rows.map((r, i) => { const hm = rowHome(sport, r); const show = rows.length <= 12 || (rows.length - 1 - i) % 4 === 0; return `<span>${show ? esc(r[0].slice(8, 10) + '/' + r[0].slice(5, 7)) + '<br>' + (hm === false ? '@' : '') + esc(r[1]) : ''}</span>`; }).join('')}</div>`;
+      ${vals.map((v, i) => { const inner = `<div class="bar2 ${!v ? 'zero' : ok(v) ? 'up' : 'dn'}" style="height:${Math.max(16, v / max * H).toFixed(0)}px"><b>${v}</b></div>`;
+        return isB(sport) ? `<a class="bcol" href="#/box/${sport}/${esc(rows[i][0])}/${esc(rows[i][1])}?pid=${esc(p.id)}" aria-label="Tabellino della partita">${inner}</a>` : `<div class="bcol">${inner}</div>`; }).join('')}</div>
+    <div class="blab ${rows.length > 12 ? 'sparse' : ''}">${rows.map((r, i) => { const hm = rowHome(sport, r); const show = rows.length <= 12 || (rows.length - 1 - i) % 4 === 0; return `<span>${show ? esc(r[0].slice(8, 10) + '/' + r[0].slice(5, 7)) + '<br>' + (hm === false ? '@' : '') + esc(r[1]) : ''}</span>`; }).join('')}</div>${isB(sport) ? '<p class="tiny muted" style="text-align:center;margin:2px 0 0">Tocca una barra per il tabellino completo della partita</p>' : ''}`;
+}
+
+// ------------------------------------------------------------------ TABELLINO di una partita passata (tocca una barra del grafico)
+/* NBA: ESPN (calendario del giorno -> partita con quell'avversario -> tabellino completo con i non entrati e il motivo).
+   Eurolega: API ufficiale (calendario della stagione -> partita -> statistiche). Tutto scaricato al momento dal telefono. */
+const BOX = {};
+const ymd = (d, add) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + (add || 0)); return x.toISOString().slice(0, 10); };
+async function loadBoxNba(date, opp, pid) {
+  for (const d of [date, ymd(date, -1)]) {
+    const sb = await fetch(ESPN + 'basketball/nba/scoreboard?dates=' + d.replace(/-/g, '')).then(r => r.json());
+    const evs = (sb.events || []).filter(e => ((e.competitions || [{}])[0].competitors || []).some(c => (c.team || {}).abbreviation === opp));
+    if (!evs.length) continue;
+    const summ = await fetch(ESPN + 'basketball/nba/summary?event=' + evs[0].id).then(r => r.json());
+    const comp = ((summ.header || {}).competitions || [{}])[0];
+    const teams = (comp.competitors || []).map(c => ({ id: String((c.team || {}).id), ab: (c.team || {}).abbreviation, n: (c.team || {}).displayName || (c.team || {}).name,
+      home: c.homeAway === 'home', sc: c.score, q: (c.linescores || []).map(l => l.displayValue != null ? l.displayValue : l.value), pl: [], dnp: [] }));
+    for (const tb of (summ.boxscore || {}).players || []) {
+      const T = teams.find(t => t.id === String((tb.team || {}).id));
+      if (!T) continue;
+      for (const st of tb.statistics || []) {
+        const k = st.keys || [];
+        const g = (a, key) => { const j = k.indexOf(key); return j < 0 ? '' : String((a.stats || [])[j] ?? ''); };
+        for (const a of st.athletes || []) {
+          const nm = (a.athlete || {}).displayName || '?', id = String((a.athlete || {}).id || '');
+          if (a.didNotPlay || !(a.stats || []).length) { T.dnp.push([nm, a.reason || '']); continue; }
+          T.pl.push({ id, n: nm, st: !!a.starter, min: g(a, 'minutes'), pts: g(a, 'points'), reb: g(a, 'rebounds'), ast: g(a, 'assists'),
+            tre: g(a, 'threePointFieldGoalsMade-threePointFieldGoalsAttempted'), stl: g(a, 'steals'), blk: g(a, 'blocks'), to: g(a, 'turnovers'),
+            fg: g(a, 'fieldGoalsMade-fieldGoalsAttempted'), pm: g(a, 'plusMinus') });
+        }
+      }
+    }
+    return { date: d, teams };
+  }
+  throw new Error('Partita non trovata');
+}
+const EUL_API = 'https://api-live.euroleague.net/v2/competitions/E/seasons/';
+async function loadBoxEul(date, opp) {
+  const y = +date.slice(0, 4), mo = +date.slice(5, 7);
+  const season = 'E' + (mo >= 7 ? y : y - 1);
+  BOX['g' + season] = BOX['g' + season] || await fetch(EUL_API + season + '/games').then(r => r.json()).then(j => j.data || j);
+  const g = BOX['g' + season].find(x => String(x.utcDate || x.date || '').slice(0, 10) === date && [x.local, x.road].some(s => ((s || {}).club || {}).code === opp))
+    || BOX['g' + season].find(x => [ymd(date, -1), ymd(date, 1)].includes(String(x.utcDate || x.date || '').slice(0, 10)) && [x.local, x.road].some(s => ((s || {}).club || {}).code === opp));
+  if (!g) throw new Error('Partita non trovata');
+  const st = await fetch(EUL_API + season + '/games/' + g.gameCode + '/stats').then(r => r.json());
+  const mm = s => { s = +s || 0; return Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'); };
+  const nm = pr => { const r = String(pr.name || '?'); const [a, b] = r.split(','); return b ? (b.trim() + ' ' + a.trim()).toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : r; };
+  const teams = ['local', 'road'].map(side => {
+    const G = g[side] || {}, c = G.club || {}, P = G.partials || {};
+    const T = { id: c.code, ab: c.code, n: c.name, home: side === 'local', sc: G.score, q: [P.partials1, P.partials2, P.partials3, P.partials4].filter(x => x != null), pl: [], dnp: [] };
+    for (const it of ((st[side] || {}).players || [])) {
+      const pp = it.player || {}, x = it.stats || {}, n = nm(pp.person || {}), id = 'el' + ((pp.person || {}).code || '');
+      if (!(+x.timePlayed > 0)) { T.dnp.push([n, 'non entrato']); continue; }
+      T.pl.push({ id, n, st: !!x.startFive, min: mm(x.timePlayed), pts: x.points, reb: x.totalRebounds, ast: x.assistances, tre: (x.fieldGoalsMade3 || 0) + '-' + (x.fieldGoalsAttempted3 || 0),
+        stl: x.steals, blk: x.blocksFavour, to: x.turnovers, fg: (x.fieldGoalsMadeTotal || 0) + '-' + (x.fieldGoalsAttemptedTotal || 0), pm: x.plusMinus });
+    }
+    return T;
+  });
+  return { date, teams };
+}
+function viewBox(sport, date, opp, pid) {
+  const key = [sport, date, opp].join('|');
+  const back = pid ? 'javascript:history.back()' : '#/partite';
+  const B = BOX[key];
+  if (!B) {
+    BOX[key] = { loading: true };
+    (sport === 'eul' ? loadBoxEul(date, opp) : loadBoxNba(date, opp, pid))
+      .then(d => { BOX[key] = { d }; }).catch(e => { BOX[key] = { err: String(e.message || e) }; })
+      .then(() => { if (location.hash.startsWith('#/box/')) render(); });
+  }
+  const hdr = t => header(t, `${SPORT_LABEL[sport]} · ${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, back);
+  if (!B || B.loading) return hdr('Tabellino') + `</header><main>${'<div class="skel"><i></i><i></i><i></i></div>'.repeat(4)}</main>`;
+  if (B.err) return hdr('Tabellino') + `</header><main><div class="empty">Tabellino non disponibile (${esc(B.err)}).</div></main>`;
+  const T = B.d.teams.slice().sort((a, b) => sport === 'eul' ? (b.home - a.home) : (a.home - b.home));  // NBA ospite-casa, Eurolega casa-ospite
+  const title = `${T[0].ab} ${T[0].sc ?? ''} – ${T[1].sc ?? ''} ${T[1].ab}`;
+  const qn = Math.max(T[0].q.length, T[1].q.length);
+  const qtab = qn ? `<div class="card" style="gap:6px"><div class="bxq head" style="--qn:${qn}"><span></span>${Array.from({ length: qn }, (_, i) => `<span>${i < 4 ? i + 1 + '°' : 'S' + (i - 3)}</span>`).join('')}<span>Tot</span></div>
+    ${T.map(t => `<div class="bxq" style="--qn:${qn}"><b>${esc(t.ab)}</b>${Array.from({ length: qn }, (_, i) => `<span>${esc(t.q[i] ?? '')}</span>`).join('')}<b>${esc(t.sc ?? '')}</b></div>`).join('')}</div>` : '';
+  const tcard = t => {
+    const pl = t.pl.slice().sort((a, b) => (b.st - a.st) || (parseFloat(b.min) - parseFloat(a.min)));
+    return `<div class="card bx" style="gap:0"><div class="row between" style="padding-bottom:6px"><b>${esc(t.n)}</b><span class="tiny muted">${t.home ? 'in casa' : 'in trasferta'}</span></div>
+      <div class="bxr head"><span>Giocatore</span><span>MIN</span><span>PTS</span><span>REB</span><span>AST</span><span>3PT</span><span>RUB</span><span>STO</span></div>
+      ${pl.map(x => `<div class="bxr ${x.id === pid ? 'me' : ''}"><span class="nm">${esc(x.n)}${x.st ? ' <small>T</small>' : ''}</span><span>${esc(String(x.min).split(':')[0])}</span><b>${esc(x.pts)}</b><span>${esc(x.reb)}</span><span>${esc(x.ast)}</span><span>${esc(String(x.tre).split('-')[0])}</span><span>${esc(x.stl)}</span><span>${esc(x.blk)}</span></div>`).join('')}
+      ${t.dnp.length ? `<p class="small" style="margin-top:8px;color:var(--text2)"><b>Non hanno giocato:</b> ${t.dnp.map(([n, r]) => `${esc(n)}${r ? ` <span class="muted">(${esc(String(r).toLowerCase())})</span>` : ''}`).join(', ')}</p>` : ''}</div>`;
+  };
+  return hdr(title) + `</header><main>${qtab}${T.map(tcard).join('')}<p class="note">T = titolare. RUB = rubate, STO = stoppate. In evidenza il giocatore da cui sei arrivato. Dati ${sport === 'eul' ? 'ufficiali Eurolega' : 'ESPN'}.</p></main>`;
 }
 
 function playerRow(sport, p, m, e, showMk) {
