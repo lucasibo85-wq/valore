@@ -8,7 +8,13 @@
     "enabled": true,
     "seasons": 3,
     "boxes_per_run": 400,
-    "days_ahead": 3
+    "days_ahead": 3,
+    "markets": [
+      "pts",
+      "reb",
+      "ast",
+      "fg3m"
+    ]
   },
   "soccer": {
     "enabled": true,

@@ -37,7 +37,9 @@ MARKETS.nhl = [
   ['bs', 'Tiri bloccati', ['bs']], ['hit', 'Hit', ['hit']], ['sv', 'Parate portiere', ['sv']],
 ];
 // Eurolega: stesso modello e stessi mercati dell'NBA, senza 1° quarto
-MARKETS.eul = MARKETS.nba.filter(x => !/^q1/.test(x[0]));
+// in Italia sull'Eurolega si giocano solo punti, rimbalzi, assist e triple
+const EUL_MK = ['pts', 'reb', 'ast', 'fg3m'];
+MARKETS.eul = MARKETS.nba.filter(x => EUL_MK.includes(x[0]));
 /** Basket (NBA o Eurolega): minuti, DvP, filtro compagni, doppie doppie */
 const isB = sp => sp === 'nba' || sp === 'eul';
 const REL = { A: 'alta', B: 'media', C: 'bassa' };
@@ -51,7 +53,7 @@ const DD_NEED = { dd: 2, tdd: 3 };
    (niente palle perse), con linee che esistono (i punti del 1° quarto non partono da 0.5) e solo per chi gioca minuti veri. */
 const REAL_MK = {
   nba: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl', 'sb', 'q1p', 'q1r', 'q1a'],
-  eul: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra'],
+  eul: ['pts', 'reb', 'ast', 'fg3m'],
   soccer: ['sot', 'shots', 'card', 'g', 'goa', 'fc', 'fs'],
   nfl: ['pass_yds', 'pass_td', 'pass_cmp', 'rush_yds', 'rush_att', 'rec', 'rec_yds', 'rr_yds', 'td'],
   mlb: ['h', 'hrr', 'hr', 'rbi', 'p_k'],
@@ -82,7 +84,7 @@ function availSports(withTennis) {
   const all = ['nba', 'eul', 'soccer', 'nfl', 'nhl', 'mlb'].concat(withTennis ? ['tennis'] : []);
   return all.filter(s => S.data && S.data[s] && ((S.data[s].players && S.data[s].players.length) || (S.data[s].matches && S.data[s].matches.length) || (S.data[s].games && S.data[s].games.length) || s === 'nba' || s === 'soccer'));
 }
-const mkOf = sport => (S.market && S.market[sport]) || DEFAULT_MK[sport];
+const mkOf = sport => { const m = S.market && S.market[sport]; return m && (MARKETS[sport] || []).some(x => x[0] === m) ? m : DEFAULT_MK[sport]; };
 const mkList = (sport, p) => MARKETS[sport].filter(x => !p || (p.mk && p.mk[x[0]]));
 const rawGames = sport => sport === 'soccer' ? ((S.data.soccer || {}).matches || []) : sport === 'tennis' ? ((S.data.tennis || {}).matches || []) : ((S.data[sport] || {}).games || []);
 /* Partite finite: tolte da elenchi, menu e proposte (restano raggiungibili da scommesse e preferiti).
@@ -1766,7 +1768,7 @@ function viewStato() {
   const F = C.factors || {};
   const nK = n => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + 'k' : String(n);
   const calHdr = `<div class="calg calh"><span>Mercato</span><span>N</span><span>Errore</span><span>Prev → Reale</span><span>Corr.</span></div>`;
-  const calRows = (sport) => Object.entries(C[sport] || {}).filter(([m]) => m !== 'tov').sort((a, b) => b[1].n - a[1].n).map(([m, r]) => `<div class="calg">
+  const calRows = (sport) => Object.entries(C[sport] || {}).filter(([m]) => m !== 'tov' && (sport !== 'eul' || EUL_MK.includes(m))).sort((a, b) => b[1].n - a[1].n).map(([m, r]) => `<div class="calg">
       <span class="b calm">${esc(mkLabel(sport, m))}</span><span class="mono">${nK(r.n)}</span>
       <span class="mono" style="color:${Math.abs(r.bias || 0) <= 0.04 ? 'var(--model)' : 'var(--book)'}">${r.bias == null ? '—' : sgn(r.bias)}</span>
       <span class="mono">${pct(r.p)} → <span style="color:${Math.abs(r.p - r.y) <= 0.03 ? 'var(--text)' : 'var(--book)'}">${pct(r.y)}</span></span><span class="mono">${F[sport] && F[sport][m] ? '×' + F[sport][m].toFixed(2) : '—'}</span></div>`).join('');
@@ -2338,7 +2340,7 @@ const RANK_T = {
     tov: [1, 2, 3, 4], pra: [20, 25, 30, 35, 40, 45], pr: [15, 20, 25, 30, 35], pa: [15, 20, 25, 30, 35], ra: [6, 8, 10, 12, 15], sb: [1, 2, 3, 4] },
   soccer: { shots: [1, 2, 3, 4], sot: [1, 2, 3], fc: [1, 2, 3], fs: [1, 2, 3], ga: [1, 2] },
 };
-RANK_T.eul = RANK_T.nba;
+RANK_T.eul = Object.fromEntries(Object.entries(RANK_T.nba).filter(([k]) => EUL_MK.includes(k)));
 /* ------------------------------------------------------------------ FILTRI (cerca giocate)
    Combina le condizioni come si vuole: in forma (ultime 5/10), contro quell'avversario (H2H), stagione, difesa
    avversaria (DvP), solo con la quota del bookmaker. La linea e' quella del bookmaker se c'e', altrimenti quella stimata. */
@@ -2550,7 +2552,8 @@ function dvpHistCard(p, m, sp = 'nba') {
   const H = S.hist[sp + '_dvph'][p.o] || [];
   const pg = S.dvpPos || posGroup(p.pos) || 'G';
   const mm0 = ({ q1p: 'pts', q1r: 'reb', q1a: 'ast', dd: 'pts', tdd: 'pts' })[m] || m;
-  const mm = S.dvpMk && DVP_MK.includes(S.dvpMk) ? S.dvpMk : (DVP_MK.includes(mm0) ? mm0 : 'pts');
+  const DVL = sp === 'eul' ? EUL_MK : DVP_MK;
+  const mm = S.dvpMk && DVL.includes(S.dvpMk) ? S.dvpMk : (DVL.includes(mm0) ? mm0 : 'pts');
   const comps = mkInfo('nba', mm)[2];
   const val = (arr, off) => comps.reduce((a, c) => a + Number(arr[off + NBA_BASE.indexOf(c)] || 0), 0);
   const AVG = (S.data[sp].dvpavg || {})[pg];
@@ -2571,7 +2574,7 @@ function dvpHistCard(p, m, sp = 'nba') {
   const sel = (act, cur, opts) => `<select class="sel" style="height:36px;font-size:13px;width:auto;flex:0 0 auto" data-act="${act}">${opts.map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const lbl = { G: 'Guardie', F: 'Ali', C: 'Centri' };
   return `<div class="card dvph"><div class="row between"><b>Difesa ${esc(p.o)}</b><button class="iconbtn" style="width:34px;height:34px" data-act="dvpOpen" aria-label="Chiudi">✕</button></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="small muted">Contro</span>${sel('dvpPos', pg, Object.entries(lbl))}${sel('dvpMk', mm, DVP_MK.map(k => [k, mkLabel('nba', k)]))}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="small muted">Contro</span>${sel('dvpPos', pg, Object.entries(lbl))}${sel('dvpMk', mm, DVL.map(k => [k, mkLabel('nba', k)]))}</div>
     <div class="small muted">${mean != null ? `Concessi in media alle ${lbl[pg].toLowerCase()}: <b style="color:var(--text)">${mean.toFixed(1)}</b>${lgAvg != null ? ` (lega ${lgAvg.toFixed(1)})` : ''}` : ''}${rank ? ` · ${rank[0]}° su ${rank[1]}` : ''}</div>
     ${(() => { S._dvq = rows.some(r => r.odds); return ''; })()}
     <div class="dvrow head ${S._dvq ? 'q' : ''}"><span>Giocatore</span><span>Ris.</span><span>Linea</span>${S._dvq ? '<span>Quota</span>' : ''}<span>Data</span></div>
@@ -3037,7 +3040,7 @@ function viewCard(sport, id, g) {
   const vs = gamesOf(sport, p).filter(x => x[1] === oppKey(p)).slice(0, 8);
   const COLS = {
     nba: [['PTS', 'pts'], ['REB', 'reb'], ['AST', 'ast'], ['3PT', 'fg3m'], ['STL', 'stl'], ['BLK', 'blk']],
-    eul: [['PTS', 'pts'], ['REB', 'reb'], ['AST', 'ast'], ['3PT', 'fg3m'], ['STL', 'stl'], ['BLK', 'blk']],
+    eul: [['PTS', 'pts'], ['REB', 'reb'], ['AST', 'ast'], ['3PT', 'fg3m']],
     soccer: [['Tiri', 'shots'], ['In porta', 'sot'], ['Falli', 'fc'], ['Subiti', 'fs'], ['Gialli', 'card'], ['Gol', 'g']],
     nfl: [['P.YD', 'pass_yds'], ['P.TD', 'pass_td'], ['CORSE', 'rush_att'], ['C.YD', 'rush_yds'], ['REC', 'rec'], ['R.YD', 'rec_yds']],
     mlb: String(p.id).endsWith('p') ? [['OUT', 'outs'], ['K', 'p_k'], ['ER', 'er'], ['H', 'p_h'], ['BB', 'p_bb'], ['', 'p_bb']]
@@ -3090,7 +3093,7 @@ const MK_WORDS = {
     ['cartellino', 'card'], ['ammonito', 'card'], ['ammonizione', 'card'], ['giallo', 'card'], ['card', 'card'], ['gol o assist', 'goa'], ['segna o assist', 'goa'], ['gol+assist', 'ga'], ['g+a', 'ga'],
     ['marcatore', 'g'], ['segna', 'g'], ['gol', 'g'], ['goal', 'g'], ['tiri', 'shots'], ['tiro', 'shots'], ['shots', 'shots'], ['assist', 'a']],
 };
-MK_WORDS.eul = MK_WORDS.nba.filter(x => !/^q1/.test(x[1]));
+MK_WORDS.eul = MK_WORDS.nba.filter(x => EUL_MK.includes(x[1]));
 function parseLine(raw) {
   let t = ' ' + normTxt(raw).replace(/(\d),(\d)/g, '$1.$2').replace(/[;|\t'-]/g, ' ') + ' ';
   let side = 'over';

@@ -473,6 +473,17 @@ def main():
                 ev_["odds"] = odds_cache["eul_g"][ev_["id"]]
         safe("Eurolega", build_nba, app, eul_logs, upcoming, previews, teams, today, odds_cache, hist, calib_factors(state, "eul"), matches,
              None, "eul")
+        # in Italia sull'Eurolega si giocano solo punti, rimbalzi, assist e triple: il resto non si mostra
+        keep_m = set(cfg["eul"].get("markets", ["pts", "reb", "ast", "fg3m"]))
+        for p_ in app["eul"]["players"]:
+            for k_ in ("mk", "a30", "of", "odds", "oo"):
+                if isinstance(p_.get(k_), dict):
+                    p_[k_] = {m: v for m, v in p_[k_].items() if m in keep_m}
+        for k_ in ("dvp",):
+            if isinstance(app["eul"].get(k_), dict):
+                app["eul"][k_] = {m: v for m, v in app["eul"][k_].items() if m in keep_m}
+        for pg_, d_ in (app["eul"].get("dvpp") or {}).items():
+            app["eul"]["dvpp"][pg_] = {m: v for m, v in d_.items() if m in keep_m}
         ph_ = state.get("eul_photos", {})
         lg_ = {t: v.get("logo") for t, v in teams.get("eul", {}).items()}
         for p_ in app["eul"]["players"]:
@@ -503,6 +514,11 @@ def main():
     diag["calib"] = safe("diagnostica", calib.report, state, today)
     safe("quote d'apertura", opening_odds, app, now)
     safe("avvisi Telegram", notify.run, app, state, now, log)
+    if state.get("track_ver") != 2:
+        # storico dei consigli azzerato (le giocate prima della correzione delle quote "fantasy" a 2.00 erano falsate)
+        store.write_json("picks.json", {})
+        state["track_ver"] = 2
+        log("Storico consigli: azzerato, riparte da oggi")
     safe("storico consigli", track.update, app, now, matches, dict(ev_logs), log)
     safe("pagine squadra", team_pages, app, matches, teams)
     safe("riepilogo", pregame_snapshots, app, now)
