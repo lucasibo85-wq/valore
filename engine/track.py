@@ -56,6 +56,7 @@ def update(app, now, matches, logs_by_sport, log=print):
             h, a = float(m["hs"]), float(m["as"])
             res = "1" if h > a else "2" if h < a else "X"
             v["o"] = "W" if res == v["sd"] else "L"
+            v["av"] = "%d-%d" % (int(h), int(a))
         else:
             r = rows.get((v["s"], v["g"], str(v["pid"])))
             comps = _markets(v["s"]).get(v["m"])
@@ -66,12 +67,14 @@ def update(app, now, matches, logs_by_sport, log=print):
             else:
                 val = models.market_value(r, comps, v["m"])
                 v["o"] = "W" if val > float(v["ln"]) else "L"
+                v["av"] = round(val, 1) if val != int(val) else int(val)
         n_set += 1
     old = (now - dt.timedelta(days=35)).strftime("%Y-%m-%dT%H:%M")
     tr = {k: v for k, v in tr.items() if v["t"] >= old}
     store.write_json("picks.json", tr, compact=True)
     since = (now - dt.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M")
     app["track"] = [[v["t"][:10], v["s"], CAT_SP.get(v["s"], v["s"]) + " · " + ("1X2" if v["kd"] == "1x2" else notify.MK_IT.get(v["m"], v["m"])),
-                     v["q"], v["p"], v["e"], v["o"]] for v in tr.values() if v.get("o") and v["t"] >= since]
+                     v["q"], v["p"], v["e"], v["o"], v.get("lb", ""), v.get("av", ""), v["t"]]
+                    for v in sorted(tr.values(), key=lambda x: x["t"], reverse=True) if v.get("o") and v["t"] >= since]
     if n_set:
         log("Storico consigli: chiuse %d giocate, %d negli ultimi 30 giorni" % (n_set, len(app["track"])))

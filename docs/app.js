@@ -1429,19 +1429,26 @@ function autoMulti(picks, target) {
   const pool = picks.filter(x => x.sel && x.q >= 1.25 && x.p >= 0.5).slice().sort((a, b) => b.p - a.p);
   const used = new Set(), legs = [];
   let q = 1;
+  const maxLegs = Math.min(10, Math.max(6, Math.ceil(Math.log(target) / Math.log(1.6)) + 2));
   for (const x of pool) {
     if (used.has(x.g)) continue;
+    // ultima giocata: se sfora troppo la quota scelta, meglio una con quota piu' bassa (piu' probabile)
+    if (q * x.q > target * 1.35 && q * 1.25 < target) {
+      const alt = pool.find(y => !used.has(y.g) && y !== x && q * y.q >= target * 0.95 && q * y.q <= target * 1.35);
+      if (alt) { legs.push(alt); used.add(alt.g); q *= alt.q; break; }
+    }
     legs.push(x); used.add(x.g); q *= x.q;
-    if (q >= target || legs.length >= 6) break;
+    if (q >= target * 0.97 || legs.length >= maxLegs) break;
   }
-  return q >= target * 0.92 && legs.length >= 2 ? { legs, q, p: legs.reduce((a, x) => a * x.p, 1) } : null;
+  return q >= target * 0.9 && legs.length >= 2 ? { legs, q, p: legs.reduce((a, x) => a * x.p, 1) } : null;
 }
 function autoMultiCard(picks) {
   const T = S.multiT || 3;
   const M = autoMulti(picks, T);
   S.autoMulti = M;
   return `<div class="row between" style="margin-top:6px"><h2>🎯 Multipla automatica</h2></div>
-    <div class="card" style="gap:8px"><div class="frow"><span class="small muted">Quota</span>${[2, 3, 5, 8].map(t => `<button class="chip ${T === t ? 'on' : ''}" data-act="multiT" data-v="${t}">~${t.toFixed(2)}</button>`).join('')}</div>
+    <div class="card" style="gap:8px"><div class="frow"><span class="small muted">Quota</span>${[2, 3, 5, 8].map(t => `<button class="chip ${T === t ? 'on' : ''}" data-act="multiT" data-v="${t}">~${t.toFixed(2)}</button>`).join('')}
+      <input class="inp mtq ${[2, 3, 5, 8].includes(T) ? '' : 'on'}" data-act="multiTc" inputmode="decimal" placeholder="altra" value="${[2, 3, 5, 8].includes(T) ? '' : T}" aria-label="Quota a scelta"></div>
     ${M ? `${M.legs.map(x => `<a class="row between" href="${x.href}" style="gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(x.title)}</b> · <span style="color:var(--accent)">${esc(x.pick)}</span></span><span class="mono small b">${x.q.toFixed(2)}</span></a>`).join('')}
       <div class="row between"><span class="small">Quota totale <b class="mono">${M.q.toFixed(2)}</b> · probabilità <b>${pct(M.p)}</b></span><button class="btn small" data-act="multiAdd">In schedina</button></div>
       <p class="note" style="margin:0">Una giocata per partita (niente esiti collegati), le più probabili tra quelle con valore.</p>`
@@ -1495,6 +1502,7 @@ function viewHome() {
       ${sec('🔥 Migliori giocate di oggi', picks.length ? `<span class="small muted">${picks.length} con valore</span>` : '')}
       ${top.length ? top.map(pickRow).join('') + (picks.length > 5 ? `<button class="btn ghost small" data-act="homeMore">${S.homeMore ? 'Mostra meno' : 'Mostra altre ' + Math.min(10, picks.length - 5)}</button>` : '')
         : `<div class="empty">Nessuna giocata con valore per oggi con lo stile «${ST().label}»: servono le quote dei bookmaker (arrivano fino a 48 ore prima).</div>`}
+      ${(() => { const O = occasions(); return O.length ? sec('💡 Occasioni di stasera', '<a class="small acc" href="#/chicche" data-act="chTab" data-v="occ">Tutte ›</a>') + O.slice(0, 4).map(occCard).join('') : ''; })()}
       ${autoMultiCard(picks)}
       ${live ? sec('<span style="color:var(--live)">●</span> In corso') + live : ''}
       ${ch.length ? sec('⭐ Chicche del giorno', '<a class="small acc" href="#/chicche">Tutte ›</a>') + ch.map(c => `<a class="prow" href="${c.href}"><span class="prow-ic">★</span>
@@ -2240,7 +2248,7 @@ function recapPicks() {
         if (!best || e > best.e) best = { k, lab, p, q, e };
       }
       if (best) out.push({ sport: sp, g: g.id, t: snap.t, title, ctx, pick: best.lab, q: best.q, p: best.p, e: best.e,
-        out: legOutcome({ sport: sp, g: g.id, m: 'tm', side: best.k }) });
+        out: legOutcome({ sport: sp, g: g.id, m: 'tm', side: best.k }), team: 1 });
     }
     // prop dei giocatori con quota del bookmaker e valore
     for (const p of snap.pl || []) {
@@ -2248,8 +2256,10 @@ function recapPicks() {
         if (!p.mk || !p.mk[m]) continue;
         const e = evaluateRaw(sp, p, m);
         if (!(e.ev !== null && e.ev > 0 && e.ok)) continue;
+        const leg = { sport: sp, g: g.id, pid: p.id, m, side: e.side, line: e.line };
+        const o = legOutcome(leg);
         out.push({ sport: sp, g: g.id, t: snap.t, title: p.n, ctx: title + ' · ' + fmtTime(snap.t), pick: `${e.side === 'under' ? 'Under' : 'Over'} ${e.line} ${mkLabel(sp, m)}`,
-          q: e.odds, p: e.p, e: e.ev, out: legOutcome({ sport: sp, g: g.id, pid: p.id, m, side: e.side, line: e.line }) });
+          q: e.odds, p: e.p, e: e.ev, out: o, actual: leg.actual, unit: mkLabel(sp, m).toLowerCase(), line: e.line });
       }
     }
   }
@@ -2272,15 +2282,37 @@ function viewTrack() {
       <p class="note" style="margin:0">Rendimento = guadagno medio per euro giocato (1 € su ogni giocata). «Attese» = quante ne avrebbe vinte il modello se fosse perfetto. Servono almeno 50-100 giocate per un mercato prima di fidarsi del numero.</p></div>
     <div class="card" style="gap:0"><div class="kicker" style="padding-bottom:6px">Per sport</div>${table(by(x => SPORT_LABEL[x[1]] || x[1]), 'Sport')}</div>
     <div class="card" style="gap:0"><div class="kicker" style="padding-bottom:6px">Per mercato</div>${table(by(x => x[2]))}</div>
-    <div class="card" style="gap:0"><div class="kicker" style="padding-bottom:6px">Per quota</div>${table(by(x => x[3] < 1.7 ? 'Sotto 1.70' : x[3] < 2.2 ? '1.70 – 2.20' : 'Sopra 2.20'), 'Quota')}</div>`;
+    <div class="card" style="gap:0"><div class="kicker" style="padding-bottom:6px">Per quota</div>${table(by(x => x[3] < 1.7 ? 'Sotto 1.70' : x[3] < 2.2 ? '1.70 – 2.20' : 'Sopra 2.20'), 'Quota')}</div>
+    ${trackList(T)}`;
 }
+/** Le singole giocate dello storico: cosa si era consigliato e com'e' finita */
+function trackList(T) {
+  const F = S.trF || 'all';
+  const rows = T.filter(x => F === 'all' || x[6] === F);
+  const lim = S.trLim || 40;
+  const w = T.filter(x => x[6] === 'W').length;
+  return `<div class="card" style="gap:0"><div class="kicker" style="padding-bottom:4px">Giocata per giocata</div>
+    ${resFilter('trF', F, { all: T.length, W: w, L: T.length - w })}
+    ${rows.slice(0, lim).map(x => { const ok = x[6] === 'W'; const d = String(x[9] || x[0]);
+      return `<div class="trl"><span class="tiny muted">${esc(d.slice(8, 10) + '/' + d.slice(5, 7))}</span>
+        <span class="trl-tx"><b>${esc(x[7] || x[2])}</b><small>${esc(x[2])} · quota ${(+x[3]).toFixed(2)}${x[8] !== '' && x[8] != null ? ` · <b style="color:${ok ? 'var(--good)' : 'var(--bad2)'}">${/-/.test(String(x[8])) ? 'finale ' : 'fatto '}${esc(x[8])}</b>` : ''}</small></span>
+        <span class="trl-o ${ok ? 'w' : 'l'}">${ok ? '✓' : '✗'}</span></div>`; }).join('') || '<p class="note">Nessuna giocata con questo filtro.</p>'}
+    ${rows.length > lim ? `<button class="btn ghost small" data-act="trMore">Mostra altre (${rows.length - lim})</button>` : ''}
+    ${T.some(x => !x[7]) ? '<p class="note" style="margin:6px 0 0">Le giocate più vecchie non hanno il dettaglio: compare per quelle registrate da ora in poi.</p>' : ''}</div>`;
+}
+/** Filtro Tutte / Vinte / Perse (ultime 24 ore e 30 giorni) */
+const resFilter = (act, cur, n) => `<div class="chips" style="margin:2px 0 4px">${[['all', 'Tutte'], ['W', 'Vinte ✓'], ['L', 'Perse ✗']].map(([k, l]) =>
+  `<button class="chip ${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${l}${n && n[k] != null ? ' (' + n[k] + ')' : ''}</button>`).join('')}</div>`;
 function viewRecap() {
-  const L = recapPicks();
+  const L0 = recapPicks();
+  const F = S.rcF || 'all';
+  const L = F === 'all' ? L0 : L0.filter(x => (F === 'W' ? x.out === 'won' : x.out === 'lost'));
   if (!L.length) return '<div class="empty">Nessuna giocata con valore nelle partite delle ultime 24 ore (oppure i dati non sono ancora stati salvati: la sezione si riempie dal prossimo aggiornamento).</div>';
-  const done = L.filter(x => x.out === 'won' || x.out === 'lost');
+  const done = L0.filter(x => x.out === 'won' || x.out === 'lost');
   const won = done.filter(x => x.out === 'won').length;
   const pl = done.reduce((a, x) => a + (x.out === 'won' ? x.q - 1 : -1), 0);
   const expW = done.reduce((a, x) => a + x.p, 0);
+  const res = x => x.actual != null ? ` · <b style="color:${x.out === 'won' ? 'var(--good)' : x.out === 'lost' ? 'var(--bad2)' : 'var(--text)'}">fatto ${x.actual} ${esc(x.unit || '')}</b> (linea ${x.line})` : '';
   const badge = o => o === 'won' ? '<span class="badge val">✓ Vinta</span>' : o === 'lost' ? '<span class="badge" style="background:rgba(255,90,90,.15);color:#FF8A8A">✗ Persa</span>'
     : o === 'void' ? '<span class="badge no">Annullata</span>' : '<span class="badge no">In attesa</span>';
   const score = x => { const R = ((S.results || {})[x.sport] || {})[x.g]; return R && R.s ? ` · finale ${x.sport === 'soccer' ? R.s[0] + '–' + R.s[1] : R.s[1] + '–' + R.s[0]}` : ''; };
@@ -2289,14 +2321,16 @@ function viewRecap() {
       <div class="kv"><span>Vinte</span><span style="color:var(--good)">${won} <small class="muted" style="font-size:11px">attese ${expW.toFixed(1)}</small></span></div>
       <div class="kv"><span>Bilancio (1 € l'una)</span><span style="color:${pl >= 0 ? 'var(--good)' : 'var(--bad2)'}">${pl >= 0 ? '+' : ''}${pl.toFixed(2)} €</span></div></div>
       <p class="note" style="margin:0">«Attese» = quante ne avrebbe dovute vincere il modello. Su un giorno solo conta molto la fortuna: guardale per capire il ragionamento, non per giudicarlo.</p></div>
+    ${resFilter('rcF', F, { all: L0.length, W: won, L: done.length - won })}
+    ${L.length ? '' : '<div class="empty">Nessuna giocata con questo filtro.</div>'}
     ${L.map(x => `<div class="card" style="gap:4px;padding:10px 12px"><div class="row between" style="gap:8px;align-items:flex-start">
       <span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="tiny muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.ctx)}${score(x)}</span>
         <span class="b" style="font-size:14px">${esc(x.title)} · <span style="color:var(--accent)">${esc(x.pick)}</span></span>
-        <span class="tiny" style="color:var(--text2)">Quota <b class="mono">${x.q.toFixed(2)}</b> · modello ${pct(x.p)} · valore ${sgn(x.e)}</span></span>${badge(x.out)}</div></div>`).join('')}`;
+        <span class="tiny" style="color:var(--text2)">Quota <b class="mono">${x.q.toFixed(2)}</b> · modello ${pct(x.p)} · valore ${sgn(x.e)}${res(x)}</span></span>${badge(x.out)}</div></div>`).join('')}`;
 }
 function chSeg(tab, C) {
-  return `<div class="chips">${[['giorno', 'Oggi'], ['valore', 'Valore'], ['errori', 'Errori'], ['controllo', 'Controlla'], ['ieri', 'Ultime 24h'], ['storico', '30 giorni']].map(([k, l]) =>
-    `<button class="chip ${tab === k ? 'on' : ''}" data-act="chTab" data-v="${k}">${l}${['giorno', 'ieri', 'storico'].includes(k) ? '' : ' (' + C[k].length + ')'}</button>`).join('')}</div>`;
+  return `<div class="chips">${[['giorno', 'Oggi'], ['occ', 'Occasioni'], ['valore', 'Valore'], ['errori', 'Errori'], ['ieri', 'Ultime 24h'], ['storico', '30 giorni']].map(([k, l]) =>
+    `<button class="chip ${tab === k ? 'on' : ''}" data-act="chTab" data-v="${k}">${l}${['giorno', 'ieri', 'storico'].includes(k) ? '' : ' (' + (k === 'occ' ? occasions() : C[k]).length + ')'}</button>`).join('')}</div>`;
 }
 function viewChicche() {
   const C = buildChicche();
@@ -2305,6 +2339,12 @@ function viewChicche() {
   if (tab === 'storico') {
     return header('Chicche', 'Le occasioni del giorno') + `<div style="padding:0 16px">${chSeg(tab, C)}</div></header>
       <main>${viewTrack()}${updatedLine()}</main>`;
+  }
+  if (tab === 'occ' || tab === 'controllo') {
+    const O = occasions();
+    return header('Chicche', 'Le occasioni del giorno') + `<div style="padding:0 16px">${chSeg('occ', C)}</div></header>
+      <main><p class="note">Giocatori di basket che stasera possono fare più del solito in un mercato, con i motivi: difesa avversaria debole per il loro ruolo, più minuti per le assenze, forma, precedenti. «Over» è la linea vicina alla loro media (quella che di solito mette il bookmaker) o quella vera se c'è la quota. Controlla sempre le formazioni.</p>
+      ${O.length ? O.slice(0, 30).map(occCard).join('') : '<div class="empty">Nessuna occasione chiara per le partite di oggi.</div>'}${updatedLine()}</main>`;
   }
   if (tab === 'ieri') {
     return header('Chicche', 'Le occasioni del giorno') + `<div style="padding:0 16px">${chSeg(tab, C)}</div></header>
@@ -2646,6 +2686,64 @@ function barChart(sport, p, m, line, side, win, filt) {
       ${vals.map((v, i) => { const inner = `<div class="bar2 ${!v ? 'zero' : ok(v) ? 'up' : 'dn'}" style="height:${Math.max(16, v / max * H).toFixed(0)}px"><b>${v}</b></div>`;
         return isB(sport) ? `<a class="bcol" href="#/box/${sport}/${esc(rows[i][0])}/${esc(rows[i][1])}?pid=${esc(p.id)}" aria-label="Tabellino della partita">${inner}</a>` : `<div class="bcol">${inner}</div>`; }).join('')}</div>
     <div class="blab ${rows.length > 12 ? 'sparse' : ''}">${rows.map((r, i) => { const hm = rowHome(sport, r); const show = rows.length <= 12 || (rows.length - 1 - i) % 4 === 0; return `<span>${show ? esc(r[0].slice(8, 10) + '/' + r[0].slice(5, 7)) + '<br>' + (hm === false ? '@' : '') + esc(r[1]) : ''}</span>`; }).join('')}</div>${isB(sport) ? '<p class="tiny muted" style="text-align:center;margin:2px 0 0">Tocca una barra per il tabellino completo della partita</p>' : ''}`;
+}
+
+// ------------------------------------------------------------------ OCCASIONI: perche' stasera un giocatore puo' fare piu' del solito
+/* Per ogni giocatore di basket delle partite di oggi: proiezione molto sopra la sua media E almeno un motivo concreto
+   (difesa avversaria debole in quel mercato per il suo ruolo, piu' minuti per le assenze, compagni fuori, in forma, precedenti). */
+const OCC_MIN = { pts: 8, reb: 4, ast: 3, fg3m: 1.5 };  // solo i mercati principali, giocatori con numeri veri
+const occasions = () => memo('occ', occasionsRaw);
+function occasionsRaw() {
+  const [t0, t1] = dgWindow();
+  const inWin = t => { const x = new Date(t).getTime(); return x > t0 - 15 * 60000 && x <= t1; };
+  const out = [];
+  for (const sp of ['nba', 'eul']) {
+    const gt = Object.fromEntries(gamesList(sp).map(g => [g.id, g.t]));
+    for (const p of players(sp)) {
+      if (!inWin(gt[p.g]) || (p.st && /^(out|assente|doubt)/i.test(p.st)) || (p.m || 0) < 18) continue;
+      const rows = gamesOf(sp, p) || [];
+      const off = L_OFF[sp];
+      for (const [m, label] of mkList(sp, p)) {
+        if (!(m in OCC_MIN) || !realMk(sp, p, m, null)) continue;
+        const a = Number((p.a30 || {})[m]);
+        const [mu, r] = p.mk[m] || [0, null];
+        if (!(a >= OCC_MIN[m]) || !(mu > 0)) continue;
+        const d = mu / a - 1;
+        if (d < 0.08) continue;
+        const lw = label.toLowerCase();
+        const why = [];
+        const dv = dvpRank(sp, p.o, m, p.pos);
+        if (dv && dv.r > dv.n * 0.75) why.push(`${p.o} concede tanti ${lw}${dv.by ? ' alle ' + POS_LBL[dv.by] : ''}: ${dv.r}ª difesa peggiore su ${dv.n}`.replace(`${dv.r}ª difesa peggiore`, `${dv.n - dv.r + 1}ª peggiore`));
+        if (p.m0 != null && p.m - p.m0 >= 2) why.push(`${(p.m - p.m0).toFixed(0)} minuti in più del solito (${p.m.toFixed(0)} attesi)`);
+        const ass = (p.adj || []).find(x => /^Assenti/.test(x));
+        if (ass) why.push(ass.replace(/\s*\(\d+ min\)/g, ''));
+        const vals = rows.slice(0, 5).map(x => marketValue(sp, m, x, off)).filter(v => v != null);
+        const a5 = vals.length >= 3 ? vals.reduce((x, y) => x + y, 0) / vals.length : null;
+        if (a5 != null && a5 >= a * 1.15) why.push(`In forma: ${a5.toFixed(1)} di media nelle ultime ${vals.length}`);
+        const hh = rows.filter(x => x[1] === oppKey(p)).slice(0, 6).map(x => marketValue(sp, m, x, off)).filter(v => v != null);
+        const ah = hh.length >= 2 ? hh.reduce((x, y) => x + y, 0) / hh.length : null;
+        if (ah != null && ah >= a * 1.15) why.push(`Contro ${p.o}: ${ah.toFixed(1)} di media (${hh.length} partite)`);
+        if (!(why.length >= 2 || (why.length >= 1 && d >= 0.18))) continue;
+        const auto = p.odds && p.odds[m];
+        const L = auto ? Number(auto[0]) : Math.floor(a) + 0.5;  // la linea del bookmaker di solito e' vicina alla media
+        const pr = probs(L, mu, r);
+        out.push({ sp, p, m, label, mu, a, d, why, L, prob: pr.over, q: auto ? auto[1] : null, t: gt[p.g],
+          href: `#/g/${sp}/${encodeURIComponent(p.id)}/${encodeURIComponent(p.g)}?m=${m}`, score: Math.min(d, 0.6) + 0.07 * why.length });
+      }
+    }
+  }
+  // al massimo un mercato per giocatore (il piu' forte)
+  const seen = new Set();
+  return out.sort((x, y) => y.score - x.score).filter(x => !seen.has(x.sp + x.p.id) && seen.add(x.sp + x.p.id));
+}
+function occCard(x) {
+  const hm = (fmtTime(x.t).match(/\d\d:\d\d$/) || [''])[0];
+  return `<a class="card occ" href="${x.href}">
+    <div class="row" style="gap:10px;align-items:center">${headshot(x.sp, x.p, 42)}
+      <span style="display:flex;flex-direction:column;min-width:0;flex:1"><span class="tiny muted">${esc(SPORT_LABEL[x.sp])} · ${esc(x.p.t)} vs ${esc(x.p.o)} · ${esc(hm)}</span>
+        <b style="font-size:15px">${esc(x.p.n)}</b><span class="small" style="color:var(--accent);font-weight:700">${esc(x.label)}: ${x.mu.toFixed(1)} attesi <span class="muted" style="font-weight:500">(media ${x.a.toFixed(1)}, +${(x.d * 100).toFixed(0)}%)</span></span></span>
+      <span class="occ-p"><b class="mono">${pct(x.prob)}</b><small>Over ${x.L}${x.q ? ' @' + Number(x.q).toFixed(2) : ''}</small></span></div>
+    <ul class="occ-why">${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul></a>`;
 }
 
 // ------------------------------------------------------------------ TABELLINO di una partita passata (tocca una barra del grafico)
@@ -3802,7 +3900,11 @@ function handle(act, el) {
     case 'multiStake': { const x = num(el.value); S.multiStake = x !== null && x >= 0 ? x : null; break; }
     case 'chTab': S.chTab = v; break;
     case 'homeMore': S.homeMore = !S.homeMore; break;
+    case 'rcF': S.rcF = v; break;
+    case 'trF': S.trF = v; S.trLim = 40; break;
+    case 'trMore': S.trLim = (S.trLim || 40) + 40; break;
     case 'multiT': S.multiT = +v; break;
+    case 'multiTc': { const x = num(el.value); if (x !== null && x >= 1.3 && x <= 200) S.multiT = Math.round(x * 100) / 100; break; }
     case 'compact': S.compact = !S.compact; LS.set('compact', S.compact); document.body.classList.toggle('compact', S.compact); break;
     case 'slipShare': shareSlip(); return;
     case 'multiAdd': if (S.autoMulti) { for (const x of S.autoMulti.legs) addToSlip(Object.assign({}, x.sel)); S.slipMode = 'multi'; } break;
