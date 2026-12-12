@@ -478,3 +478,7 @@ a.bcol:active .bar2{filter:brightness(1.2)}
 .bxq.head{font-size:10px;color:var(--text2)}
 @media (max-width:360px){.bxr{grid-template-columns:minmax(0,1fr) repeat(7,26px);font-size:11.5px}}
 .bxr>span:first-child{text-align:left}
+
+.bxr .bxh{all:unset;cursor:pointer;text-align:right;font-family:var(--mono);font-size:10px;color:var(--text2);white-space:nowrap}
+.bxr .bxh.on{color:var(--accent);font-weight:700}
+.bxr a.nm.lk{color:var(--text);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--text) 35%,transparent);text-underline-offset:3px}

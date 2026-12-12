@@ -2723,14 +2723,23 @@ function viewBox(sport, date, opp, pid) {
   const qn = Math.max(T[0].q.length, T[1].q.length);
   const qtab = qn ? `<div class="card" style="gap:6px"><div class="bxq head" style="--qn:${qn}"><span></span>${Array.from({ length: qn }, (_, i) => `<span>${i < 4 ? i + 1 + '°' : 'S' + (i - 3)}</span>`).join('')}<span>Tot</span></div>
     ${T.map(t => `<div class="bxq" style="--qn:${qn}"><b>${esc(t.ab)}</b>${Array.from({ length: qn }, (_, i) => `<span>${esc(t.q[i] ?? '')}</span>`).join('')}<b>${esc(t.sc ?? '')}</b></div>`).join('')}</div>` : '';
+  const num = (x, k) => k === 'min' ? (String(x.min).includes(':') ? (+String(x.min).split(':')[0]) + (+String(x.min).split(':')[1] || 0) / 60 : parseFloat(x.min) || 0)
+    : k === 'tre' ? parseFloat(String(x.tre).split('-')[0]) || 0 : parseFloat(x[k]) || 0;
+  const SO = S.bxSort || {};
+  const COLS_BX = [['min', 'MIN'], ['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['tre', '3PT'], ['stl', 'RUB'], ['blk', 'STO']];
+  // giocatori con una scheda (partita in programma): il nome porta alla scheda
+  const plink = {};
+  for (const pp of rawPlayers(sport)) if (!plink[pp.id]) plink[pp.id] = `#/p/${sport}/${encodeURIComponent(pp.id)}/${encodeURIComponent(pp.g)}`;
   const tcard = t => {
-    const pl = t.pl.slice().sort((a, b) => (b.st - a.st) || (parseFloat(b.min) - parseFloat(a.min)));
+    const pl = t.pl.slice().sort((a, b) => SO.k ? (SO.d * (num(a, SO.k) - num(b, SO.k)) || (b.st - a.st)) : ((b.st - a.st) || (num(b, 'min') - num(a, 'min'))));
+    const head = COLS_BX.map(([k, l]) => `<button class="bxh ${SO.k === k ? 'on' : ''}" data-act="bxSort" data-v="${k}">${l}${SO.k === k ? (SO.d === -1 ? '▼' : '▲') : ''}</button>`).join('');
     return `<div class="card bx" style="gap:0"><div class="row between" style="padding-bottom:6px"><b>${esc(t.n)}</b><span class="tiny muted">${t.home ? 'in casa' : 'in trasferta'}</span></div>
-      <div class="bxr head"><span>Giocatore</span><span>MIN</span><span>PTS</span><span>REB</span><span>AST</span><span>3PT</span><span>RUB</span><span>STO</span></div>
-      ${pl.map(x => `<div class="bxr ${x.id === pid ? 'me' : ''}"><span class="nm">${esc(x.n)}${x.st ? ' <small>T</small>' : ''}</span><span>${esc(String(x.min).split(':')[0])}</span><b>${esc(x.pts)}</b><span>${esc(x.reb)}</span><span>${esc(x.ast)}</span><span>${esc(String(x.tre).split('-')[0])}</span><span>${esc(x.stl)}</span><span>${esc(x.blk)}</span></div>`).join('')}
+      <div class="bxr head"><span>Giocatore</span>${head}</div>
+      ${pl.map(x => { const lk = plink[x.id]; const nmh = `${esc(x.n)}${x.st ? ' <small>T</small>' : ''}`;
+        return `<div class="bxr ${x.id === pid ? 'me' : ''}">${lk ? `<a class="nm lk" href="${lk}">${nmh}</a>` : `<span class="nm">${nmh}</span>`}<span>${esc(String(x.min).split(':')[0])}</span><b>${esc(x.pts)}</b><span>${esc(x.reb)}</span><span>${esc(x.ast)}</span><span>${esc(String(x.tre).split('-')[0])}</span><span>${esc(x.stl)}</span><span>${esc(x.blk)}</span></div>`; }).join('')}
       ${t.dnp.length ? `<p class="small" style="margin-top:8px;color:var(--text2)"><b>Non hanno giocato:</b> ${t.dnp.map(([n, r]) => `${esc(n)}${r ? ` <span class="muted">(${esc(String(r).toLowerCase())})</span>` : ''}`).join(', ')}</p>` : ''}</div>`;
   };
-  return hdr(title) + `</header><main>${qtab}${T.map(tcard).join('')}<p class="note">T = titolare. RUB = rubate, STO = stoppate. In evidenza il giocatore da cui sei arrivato. Dati ${sport === 'eul' ? 'ufficiali Eurolega' : 'ESPN'}.</p></main>`;
+  return hdr(title) + `</header><main>${qtab}${T.map(tcard).join('')}<p class="note">Tocca MIN, PTS, REB… per ordinare (ritocca per invertire). I nomi sottolineati aprono la scheda del giocatore (solo chi ha una partita in programma). T = titolare. RUB = rubate, STO = stoppate. In evidenza il giocatore da cui sei arrivato. Dati ${sport === 'eul' ? 'ufficiali Eurolega' : 'ESPN'}.</p></main>`;
 }
 
 function playerRow(sport, p, m, e, showMk) {
@@ -3891,6 +3900,8 @@ function handle(act, el) {
       break;
     }
     case 'mGroup': S.mGroup = v; break;
+    // tabellino: tocca una colonna per ordinare (prima dal piu' alto, ritocca per il contrario, terzo tocco = ordine originale)
+    case 'bxSort': { const o = S.bxSort || {}; S.bxSort = o.k !== v ? { k: v, d: -1 } : o.d === -1 ? { k: v, d: 1 } : {}; break; }
     case 'mAcc': S.mOpen = Object.assign({}, S.mOpen, { [v]: !(S.mOpen || {})[v] }); if (v === '__stand' && S.mOpen[v]) loadStand(el.dataset.lg); break;
     case 'lgFilter': S.lgFilter = v; S.limit = 0; break;
     case 'lgPanel': S.lgPanel = !S.lgPanel; break;
