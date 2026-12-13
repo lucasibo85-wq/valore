@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import calib, espn, euroleague, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
+from . import calib, espn, euroleague, gamelog, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -309,6 +309,15 @@ def main():
     log("Tabellini scaricati: %d (senza statistiche giocatori: %d)" % (done, empty))
     if done and empty == done:
         log("ATTENZIONE: nessuna statistica letta. Il formato ESPN potrebbe essere cambiato.")
+
+    # ---------------- NFL: partite giocate a zero (il tabellino non le riporta), dalla scheda partite del giocatore
+    if "nfl" in us_logs and us_logs["nfl"]:
+        nfl_teams = {str(ev[side]["id"]) for s_, p_, l_, ev in upcoming if s_ == "nfl" for side in ("home", "away")}
+        if nfl_teams:
+            glc = store.read_json("nfl_gamelog.json", {})
+            safe("NFL partite a zero", gamelog.fill, us_logs["nfl"], props.SPORTS["nfl"]["base"], nfl_teams, glc, today,
+                 int(cfg["nfl"].get("gamelog_per_run", 150)), log)
+            store.write_json("nfl_gamelog.json", glc, compact=True)
 
     # ---------------- 1° quarto (punti, rimbalzi, assist) per le partite NBA gia' in archivio
     if cfg["nba"].get("enabled") and nba_logs:

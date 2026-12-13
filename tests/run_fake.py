@@ -38,6 +38,8 @@ from engine import euroleague  # noqa: E402
 from tests import fake_eul  # noqa: E402
 fake_eul.TODAY = dt.date.fromisoformat(os.environ["VALORE_TODAY"]) if os.environ.get("VALORE_TODAY") else dt.datetime.utcnow().date()
 euroleague.get_json = fake_eul.fake_get_json
+from engine import gamelog  # noqa: E402
+gamelog.get_json = lambda *a, **k: (None, {})
 tennis.get_json = fake_espn.fake_get_json
 sys.argv = ["run"]
 run.main()
