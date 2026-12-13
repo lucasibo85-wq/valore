@@ -200,8 +200,10 @@ def league_priors(sport, logs, markets, since_date):
 
 
 # ------------------------------------------------------------ proiezione giocatore
-def project(games, sport, markets, priors, exp_min, min_var, factors, half_life, prior_minutes):
-    """games: partite del giocatore, dalla piu' recente. Ritorna {mercato: (mu, r)}."""
+def project(games, sport, markets, priors, exp_min, min_var, factors, half_life, prior_minutes, own_prior=False):
+    """games: partite del giocatore, dalla piu' recente. Ritorna {mercato: (mu, r)}.
+    own_prior: con abbastanza partite il "punto di partenza" e' la media lunga del giocatore stesso invece della media
+    del ruolo (un ricevitore da 90 yard non va tirato verso la media di tutti i ricevitori, che e' ~35)."""
     rate_prior, phi_prior = priors
     g = pos_group(sport, games[0].get("pos") if games else "")
     games = games[:40]
@@ -212,6 +214,15 @@ def project(games, sport, markets, priors, exp_min, min_var, factors, half_life,
     for m, comps in markets.items():
         xs = [market_value(r, comps, m) for r in games]
         pr = rate_prior.get((g, m), 0.0)
+        if own_prior and games:
+            # miscela graduale (niente soglia secca): peso del giocatore = n / (n + 4), calcolato sulle ultime 12
+            # partite (il ruolo di adesso: chi e' sceso nelle gerarchie non viene sopravvalutato dalla media vecchia)
+            n_ = min(12, len(games))
+            m12 = sum(mins[:n_])
+            if m12 > 0:
+                own = sum(xs[:n_]) / m12
+                k_ = n_ / (n_ + 4.0)
+                pr = k_ * own + (1 - k_) * pr
         num = sum(w * x for w, x in zip(ws, xs)) + pr * prior_minutes
         den = sum(w * mn for w, mn in zip(ws, mins)) + prior_minutes
         pm = num / den if den > 0 else pr

@@ -1820,6 +1820,13 @@ function viewStato() {
       ${calRows('nba') ? `<div class="league">NBA</div>${calHdr}${calRows('nba')}` : '<p class="note">NBA: servono alcuni giorni di partite per misurare l\'affidabilità.</p>'}
       ${calRows('eul') ? `<div class="league">Eurolega</div>${calHdr}${calRows('eul')}` : ''}
       ${calRows('soccer') ? `<div class="league">Calcio · giocatori</div>${calHdr}${calRows('soccer')}` : ''}
+      ${(() => { const B = (S.data.bt || {}).nfl; if (!B || !B.nuovo) return '';
+        const row = (k) => { const x = B[k]; if (!x) return ''; return `<div class="calg"><span class="b calm">${k === 'nuovo' ? 'Nuovo' : 'Vecchio'}</span><span class="mono">${x.n}</span><span class="mono">${pct(x.p)}</span><span class="mono">${pct(x.p)} → ${pct(x.y)}</span><span class="mono">${pct(x.over55)}</span></div>`; };
+        const fasce = B.nuovo.b.map(([c, n, pp, y]) => `<div class="calg"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span></span></div>`).join('');
+        return `<div class="league">NFL · prova sulle ultime ${B.giorni} giornate</div>
+          <div class="calg calh"><span>Metodo</span><span>N</span><span>Prev.</span><span>Prev → Reale</span><span>Over≥55%</span></div>${row('vecchio')}${row('nuovo')}
+          <div class="calg calh"><span>Fasce (nuovo)</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>${fasce}
+          <p class="note" style="margin-top:6px">Il modello rifatto come se fosse il giorno della partita, con la linea vicina alla media del giocatore. Se è tarato bene, le giocate previste al 60% escono circa il 60% delle volte. «Over≥55%» = quante volte il modello vedeva l'Over probabile: se schizza in alto è troppo ottimista.</p>`; })()}
       ${tmRows ? `<div class="league">Calcio · mercati di squadra</div><div style="display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,0.8fr));gap:4px;font-size:11px" class="muted"><span>Mercato</span><span>N</span><span>Previsto</span><span>Reale</span></div>${tmRows}` : ''}
     </div>
     ${updatedLine()}</main>`;

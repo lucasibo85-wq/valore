@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import calib, espn, euroleague, gamelog, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
+from . import backtest, calib, espn, euroleague, gamelog, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -523,6 +523,20 @@ def main():
     diag["calib"] = safe("diagnostica", calib.report, state, today)
     safe("quote d'apertura", opening_odds, app, now)
     safe("avvisi Telegram", notify.run, app, state, now, log)
+    if "nfl" in us_logs and us_logs["nfl"]:
+        bt = safe("controllo NFL", backtest.nfl, us_logs["nfl"], today)
+        if bt:
+            app.setdefault("bt", {})["nfl"] = bt
+            store.write_json("backtest.json", {"data": app["generated"], "nfl": bt})
+            for k_ in ("vecchio", "nuovo"):
+                if k_ in bt:
+                    log("Controllo NFL %s: %d prove, previsto %.0f%% uscito %.0f%%, Over>=55%% nel %.0f%% dei casi" % (
+                        k_, bt[k_]["n"], bt[k_]["p"] * 100, bt[k_]["y"] * 100, bt[k_]["over55"] * 100))
+    if state.get("nfl_calib_ver") != 2:
+        # NFL: l'autocalibrazione era stata imparata su uno storico senza le partite a zero (giocatori di contorno
+        # sovrastimati -> correzione verso il basso applicata a tutti, anche ai migliori): si riparte da zero
+        state.get("calib", {}).pop("nfl", None)
+        state["nfl_calib_ver"] = 2
     if state.get("track_ver") != 2:
         # storico dei consigli azzerato (le giocate prima della correzione delle quote "fantasy" a 2.00 erano falsate)
         store.write_json("picks.json", {})

@@ -426,7 +426,8 @@ def build(sport, app, logs, upcoming, previews, teams, today, hist, matches=None
                 mk_ok = c["mk"]
                 fac = {m: opp_f.get(oid, {}).get(m, 1.0) * (home_f.get(m, 1.0) if side == "home" else max(0.6, 2 - home_f.get(m, 1.0)))
                        for m in mk_ok}
-                proj = models.project(games, sport, mk_ok, priors, c["exp"], 0.0, fac, spec["half_life"], spec["prior_exposure"])
+                proj = models.project(games, sport, mk_ok, priors, c["exp"], 0.0, fac, spec["half_life"], spec["prior_exposure"],
+                                      own_prior=(sport == "nfl"))
                 out = {}
                 for m, comps in mk_ok.items():
                     mu, r = proj[m]
