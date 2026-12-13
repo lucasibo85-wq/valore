@@ -316,7 +316,7 @@ def main():
         if nfl_teams:
             glc = store.read_json("nfl_gamelog.json", {})
             safe("NFL partite a zero", gamelog.fill, us_logs["nfl"], props.SPORTS["nfl"]["base"], nfl_teams, glc, today,
-                 int(cfg["nfl"].get("gamelog_per_run", 150)), log)
+                 int(cfg["nfl"].get("gamelog_per_run", 250)), log)
             store.write_json("nfl_gamelog.json", glc, compact=True)
 
     # ---------------- 1° quarto (punti, rimbalzi, assist) per le partite NBA gia' in archivio

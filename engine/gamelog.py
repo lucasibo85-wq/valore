@@ -62,13 +62,15 @@ def fill(logs, base, team_ids, cache, today, budget=150, log=print):
         by_pid.setdefault(str(r["pid"]), []).append(r)
     recent = (today - dt.timedelta(days=70)).isoformat()
     added = asked = 0
+    todo = []
     for pid, rows in by_pid.items():
         if pid.endswith("p"):
             continue
         rows.sort(key=lambda r: r["date"], reverse=True)
-        last = rows[0]
-        if last["date"] < recent or str(last["team"]) not in team_ids:
-            continue
+        if rows[0]["date"] >= recent and str(rows[0]["team"]) in team_ids:
+            todo.append(pid)
+    # prima la stagione in corso per tutti (le partite recenti sono quelle che contano), poi la precedente
+    for pid in todo:
         c = cache.setdefault(pid, {})
         if c.get("d") != today.isoformat() and budget > 0:
             cur = fetch(pid)
@@ -76,12 +78,18 @@ def fill(logs, base, team_ids, cache, today, budget=150, log=print):
             asked += 1
             if cur is not None:
                 c["cur"], c["d"] = cur, today.isoformat()
+    for pid in todo:
+        c = cache[pid]
         if "prev" not in c and budget > 0:
             prev = fetch(pid, yr - 1)
             budget -= 1
             asked += 1
             if prev is not None:
                 c["prev"] = prev
+    for pid in todo:
+        rows = by_pid[pid]
+        last = rows[0]
+        c = cache[pid]
         have = {str(r["gid"]) for r in rows}
         for gid, date, hid, aid, st in (c.get("cur") or []) + (c.get("prev") or []):
             if gid in have or not date or not hid or not aid:
