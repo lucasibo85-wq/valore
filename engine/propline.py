@@ -210,6 +210,10 @@ def event_props(event_id, sport=NBA, markets=None, core=None, mapping=None):
             continue
         fair = sorted(nv)[len(nv) // 2] if nv else None
         over, book = d["it"] if d["it"] else d["over"]
+        overs = sorted(pr["over"] for pr in d["pairs"].values() if pr.get("over"))
+        med_o = round((overs[(len(overs) - 1) // 2] + overs[len(overs) // 2]) / 2, 3) if overs else None
+        b365 = next((pr.get("over") for k, pr in d["pairs"].items() if "bet365" in str(k).lower() and pr.get("over")), None)
         out.append({"player": player, "m": m, "line": point, "over": over, "under": d["under"][0] or None,
-                    "book": book, "fair": round(fair, 4) if fair is not None else None, "nb": len(nv)})
+                    "book": book, "fair": round(fair, 4) if fair is not None else None, "nb": len(nv),
+                    "med": med_o, "b365": b365})
     return out

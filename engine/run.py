@@ -552,8 +552,10 @@ def main():
         if real:
             app.setdefault("bt", {})["real"] = real
             for sp_, x in real.items():
-                log("Linee vere %s: %d prove, previsto %.0f%% uscito %.0f%%%s" % (sp_.upper(), x["n"], x["p"] * 100, x["y"] * 100,
-                    (", giocate con valore %d (vinte %d, attese %.0f, rendimento %+.0f%%)" % (x["picks"]["n"], x["picks"]["w"], x["picks"]["exp"], x["picks"]["roi"] * 100)) if "picks" in x else ""))
+                log("Linee vere %s: %s%s%s" % (sp_.upper(),
+                    ("%d prove, previsto %.0f%% uscito %.0f%%" % (x["n"], x["p"] * 100, x["y"] * 100)) if "n" in x else "nessun risultato ancora",
+                    (", valore %d: rendimento %+.0f%% (migliore) / %+.0f%% (mediana)" % (x["picks"]["n"], x["picks"]["roi"] * 100, x["picks"]["roi_med"] * 100)) if "picks" in x else "",
+                    (", CLV %d: a favore %.0f%%, contro %.0f%%" % (x["clv"]["n"], x["clv"]["pro"] * 100, x["clv"]["contro"] * 100)) if "clv" in x else ""))
     diag["errors"] = ERRORS
     app["errors"] = ERRORS
     secure.write_outputs(OUT_DIR, {"app": app, "hist": hist, "results": results, "diag": diag})
@@ -862,7 +864,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                 budget_pl -= 1
                 pst[ev["id"]] = {"t": now.replace(microsecond=0).isoformat(), "n": len(rows)}
                 if rows:
-                    new.setdefault(ck, {})[ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0)] for r in rows]
+                    new.setdefault(ck, {})[ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365")] for r in rows]
                 log("PropLine %s %s – %s: %d linee" % (ck, an, hn, len(rows)))
         st["propline_used"] = propline.STATS.get("used_today")
         if propline.STATS.get("sample") is not None:
@@ -887,7 +889,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
             remember_rem(rem)
             evst[ev["id"]] = {"t": now.replace(microsecond=0).isoformat(), "n": len(rows)}
             if rows:
-                new["nba"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0)] for r in rows]
+                new["nba"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365")] for r in rows]
             log("Quote NBA %s – %s: %d linee" % (an, hn, len(rows)))
 
     # ---- Eurolega: vincente, handicap e totale (3 crediti), una volta ogni refresh_hours se ci sono partite entro 36 ore
@@ -968,7 +970,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                 rows, rem = odds.event_props(sk, match["id"], smarkets, sreg, odds.SOCCER_PROP_MAP)
                 st["used"] += odds.LAST["cost"] if odds.LAST.get("cost") is not None else cost
                 remember_rem(rem)
-                new["soccer_props"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0)] for r in rows]
+                new["soccer_props"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365")] for r in rows]
     log("Quote: %d crediti usati oggi su %d%s" % (st["used"], budget,
         "" if st.get("remaining") is None else ", %d rimasti nel mese" % st["remaining"]))
     state["odds_usage"] = st

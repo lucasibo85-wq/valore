@@ -24,6 +24,8 @@ def _markets(sp):
 
 
 def snapshot(app, now):
+    """Per ogni prop con quota: la PRIMA linea vista ("f", di solito 1-2 giorni prima: quella che si puo' giocare quando
+    l'app la segnala) e l'ULTIMA prima del via ("p", la linea di chiusura). Il confronto tra le due misura il CLV."""
     arch = store.read_json("lines_arch.json", {})
     t_now = now.strftime("%Y-%m-%dT%H:%M")
     for sp in SPORTS:
@@ -38,20 +40,43 @@ def snapshot(app, now):
                 if not row or not row[1] or m not in (p.get("mk") or {}):
                     continue
                 mu, r = p["mk"][m]
-                rows[m] = [row[0], row[1], row[2] if len(row) > 2 else None, row[4] if len(row) > 4 else None, mu, r]
+                g_ = lambda i: row[i] if len(row) > i else None
+                # [linea, quota over migliore, quota under, prob. giusta, media modello, dispersione, quota over mediana, bet365]
+                rows[m] = [row[0], row[1], g_(2), g_(4), mu, r, g_(6), g_(7)]
             if rows:
-                g = arch.setdefault(p["g"], {"s": sp, "t": t[:16], "p": {}})
+                g = arch.setdefault(p["g"], {"s": sp, "t": t[:16], "p": {}, "f": {}})
                 g["t"] = t[:16]
-                g["p"][str(p["id"])] = rows
+                pid = str(p["id"])
+                g["p"][pid] = rows
+                first = g.setdefault("f", {}).setdefault(pid, {})
+                for m, v in rows.items():
+                    if m not in first:
+                        first[m] = v + [t_now]
     old = (now - dt.timedelta(days=75)).strftime("%Y-%m-%d")
     arch = {k: v for k, v in arch.items() if v.get("t", "") >= old}
     store.write_json("lines_arch.json", arch, compact=True)
     return arch
 
 
+def _p_over(m, L, mu, rr):
+    if m in models.BERNOULLI or m in ("dd", "tdd"):
+        return 1 - 2.718281828 ** (-float(mu))
+    return models.prob_over(float(L), float(mu), rr)
+
+
+def _ev(p_model, fair, odds):
+    imp = fair if fair else (1 / odds) / 1.05
+    pb = 0.5 * p_model + 0.5 * imp
+    return pb * odds - 1, pb
+
+
 def evaluate(arch, logs_by_sport, min_ev=0.05):
-    """Sulle partite gia' giocate: probabilita' del modello alle linee vere contro i risultati, e le giocate che l'app
-    avrebbe segnalato (valore >= min_ev con la stima prudente 50/50 modello-mercato) con il loro rendimento."""
+    """1) probabilita' del modello alle linee di chiusura contro i risultati (per fascia);
+    2) giocate con valore (>= min_ev, solo Over come in Italia): rendimento con la quota migliore, con la quota mediana
+       dei bookmaker (piu' vicina a quella che si prende davvero) e con bet365 quando c'e';
+    3) CLV: per le giocate con valore alla PRIMA linea vista, il mercato si e' poi spostato verso il modello?
+       (linea salita, oppure stessa linea ma probabilita' giusta dell'Over salita). Non serve il risultato: bastano
+       poche decine di giocate per capire se il valore e' vero."""
     rows_by = {}
     for sp, logs in logs_by_sport.items():
         for r in logs:
@@ -62,43 +87,78 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
     out = {}
     for sp in SPORTS:
         mk = _markets(sp)
-        test, picks = [], []
+        test, picks, clv = [], [], []
         for gid, g in arch.items():
-            if g.get("s") != sp or gid not in games_done[sp]:
+            if g.get("s") != sp:
+                continue
+            # CLV: non serve che la partita sia finita, basta che sia iniziata (chiusura nota)
+            for pid, ms in (g.get("f") or {}).items():
+                last = g.get("p", {}).get(pid, {})
+                for m, f in ms.items():
+                    c = last.get(m)
+                    if not c or f[-1] >= g["t"]:
+                        continue
+                    L0, o0, fair0, mu0, r0 = f[0], f[1], f[3], f[4], f[5]
+                    odds0 = f[6] or o0
+                    e0, _ = _ev(_p_over(m, L0, mu0, r0), fair0, odds0)
+                    if e0 < min_ev or odds0 > 3.5:
+                        continue
+                    L1, fair1 = c[0], c[3]
+                    if float(L1) > float(L0):
+                        mv = 1
+                    elif float(L1) < float(L0):
+                        mv = -1
+                    elif fair0 and fair1:
+                        mv = 1 if fair1 - fair0 > 0.01 else (-1 if fair0 - fair1 > 0.01 else 0)
+                    else:
+                        continue
+                    clv.append((mv, float(L1) - float(L0), (fair1 - fair0) if (fair0 and fair1 and float(L1) == float(L0)) else None))
+            if gid not in games_done[sp]:
                 continue
             for pid, ms in g.get("p", {}).items():
                 r = rows_by.get((sp, gid, pid))
                 if r is None:
                     continue  # non ha giocato: scommessa annullata
-                for m, (line, over, under, fair, mu, rr) in ms.items():
+                for m, v_ in ms.items():
+                    line, over, under, fair, mu, rr = v_[:6]
+                    med = v_[6] if len(v_) > 6 else None
+                    b365 = v_[7] if len(v_) > 7 else None
                     comps = mk.get(m)
                     if not comps or any(c not in r or r[c] in (None, "") for c in comps):
                         continue
                     v = models.market_value(r, comps, m)
                     L = float(line)
-                    if m in models.BERNOULLI or m in ("dd", "tdd"):
-                        p = 1 - 2.718281828 ** (-float(mu))
-                    else:
-                        p = models.prob_over(L, float(mu), rr)
-                    if float(L).is_integer() and v == L:
+                    if L.is_integer() and v == L:
                         continue  # rimborso
+                    p = _p_over(m, L, mu, rr)
                     y = 1 if v > L else 0
                     test.append((p, y))
-                    imp = fair if fair else (1 / over) / 1.05
-                    pb = 0.5 * p + 0.5 * imp
-                    e = pb * over - 1
-                    if e >= min_ev and over <= 3.5:
-                        picks.append((over, y, pb))
-        if not test:
+                    q_med = med or over
+                    e, pb = _ev(p, fair, q_med)
+                    if e >= min_ev and q_med <= 3.5:
+                        picks.append((over, q_med, b365, y, pb))
+        if not test and not clv:
             continue
-        b = []
-        for lo, hi in BUCKETS:
-            sel = [x for x in test if lo <= x[0] < hi]
-            if sel:
-                b.append([len(sel), round(sum(x[0] for x in sel) / len(sel), 3), round(sum(x[1] for x in sel) / len(sel), 3)])
-        res = {"n": len(test), "p": round(sum(x[0] for x in test) / len(test), 3), "y": round(sum(x[1] for x in test) / len(test), 3), "b": b}
+        res = {}
+        if test:
+            b = []
+            for lo, hi in BUCKETS:
+                sel = [x for x in test if lo <= x[0] < hi]
+                if sel:
+                    b.append([len(sel), round(sum(x[0] for x in sel) / len(sel), 3), round(sum(x[1] for x in sel) / len(sel), 3)])
+            res.update({"n": len(test), "p": round(sum(x[0] for x in test) / len(test), 3),
+                        "y": round(sum(x[1] for x in test) / len(test), 3), "b": b})
         if picks:
-            res["picks"] = {"n": len(picks), "w": sum(x[1] for x in picks), "exp": round(sum(x[2] for x in picks), 1),
-                            "roi": round(sum((x[0] - 1) if x[1] else -1 for x in picks) / len(picks), 3)}
+            roi = lambda k: round(sum((x[k] - 1) if x[3] else -1 for x in picks) / len(picks), 3)
+            bp = [x for x in picks if x[2]]
+            res["picks"] = {"n": len(picks), "w": sum(x[3] for x in picks), "exp": round(sum(x[4] for x in picks), 1),
+                            "roi": roi(0), "roi_med": roi(1),
+                            "roi_b365": round(sum((x[2] - 1) if x[3] else -1 for x in bp) / len(bp), 3) if bp else None,
+                            "n_b365": len(bp)}
+        if clv:
+            n = len(clv)
+            dl = [x[1] for x in clv if x[1] != 0]
+            res["clv"] = {"n": n, "pro": round(sum(1 for x in clv if x[0] > 0) / n, 3), "contro": round(sum(1 for x in clv if x[0] < 0) / n, 3),
+                          "linea": round(sum(dl) / len(dl), 2) if dl else 0.0}
         out[sp] = res
     return out
