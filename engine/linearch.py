@@ -41,8 +41,9 @@ def snapshot(app, now):
                     continue
                 mu, r = p["mk"][m]
                 g_ = lambda i: row[i] if len(row) > i else None
-                # [linea, quota over migliore, quota under, prob. giusta, media modello, dispersione, quota over mediana, bet365]
-                rows[m] = [row[0], row[1], g_(2), g_(4), mu, r, g_(6), g_(7)]
+                # [linea, over migliore, under migliore, prob. giusta Over, media modello, dispersione,
+                #  over mediana, over bet365, under mediana, under bet365]
+                rows[m] = [row[0], row[1], g_(2), g_(4), mu, r, g_(6), g_(7), g_(8), g_(9)]
             if rows:
                 g = arch.setdefault(p["g"], {"s": sp, "t": t[:16], "p": {}, "f": {}})
                 g["t"] = t[:16]
@@ -64,6 +65,11 @@ def _p_over(m, L, mu, rr):
     return models.prob_over(float(L), float(mu), rr)
 
 
+def under_ok(sp, m):
+    """Under sui giocatori: in Italia c'e' per la NFL (non sui touchdown), come nell'app."""
+    return sp == "nfl" and "td" not in m
+
+
 def _ev(p_model, fair, odds):
     imp = fair if fair else (1 / odds) / 1.05
     pb = 0.5 * p_model + 0.5 * imp
@@ -72,7 +78,7 @@ def _ev(p_model, fair, odds):
 
 def evaluate(arch, logs_by_sport, min_ev=0.05):
     """1) probabilita' del modello alle linee di chiusura contro i risultati (per fascia);
-    2) giocate con valore (>= min_ev, solo Over come in Italia): rendimento con la quota migliore, con la quota mediana
+    2) giocate con valore (>= min_ev; Over, e Under dove si giocano: NFL tranne i touchdown): rendimento con la quota migliore, con la quota mediana
        dei bookmaker (piu' vicina a quella che si prende davvero) e con bet365 quando c'e';
     3) CLV: per le giocate con valore alla PRIMA linea vista, il mercato si e' poi spostato verso il modello?
        (linea salita, oppure stessa linea ma probabilita' giusta dell'Over salita). Non serve il risultato: bastano
@@ -98,21 +104,25 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
                     c = last.get(m)
                     if not c or f[-1] >= g["t"]:
                         continue
-                    L0, o0, fair0, mu0, r0 = f[0], f[1], f[3], f[4], f[5]
-                    odds0 = f[6] or o0
-                    e0, _ = _ev(_p_over(m, L0, mu0, r0), fair0, odds0)
-                    if e0 < min_ev or odds0 > 3.5:
-                        continue
-                    L1, fair1 = c[0], c[3]
-                    if float(L1) > float(L0):
-                        mv = 1
-                    elif float(L1) < float(L0):
-                        mv = -1
-                    elif fair0 and fair1:
-                        mv = 1 if fair1 - fair0 > 0.01 else (-1 if fair0 - fair1 > 0.01 else 0)
-                    else:
-                        continue
-                    clv.append((mv, float(L1) - float(L0), (fair1 - fair0) if (fair0 and fair1 and float(L1) == float(L0)) else None))
+                    L0, fair0, mu0, r0 = float(f[0]), f[3], f[4], f[5]
+                    L1, fair1 = float(c[0]), c[3]
+                    po = _p_over(m, L0, mu0, r0)
+                    sides = [("over", f[6] if len(f) > 7 and f[6] else f[1], po, fair0)]
+                    if under_ok(sp, m) and f[2]:
+                        sides.append(("under", (f[8] if len(f) > 9 and f[8] else f[2]), 1 - po, (1 - fair0) if fair0 else None))
+                    for side, odds0, p_side, fair_side in sides:
+                        e0, _ = _ev(p_side, fair_side, odds0)
+                        if e0 < min_ev or odds0 > 3.5:
+                            continue
+                        sgn = 1 if side == "over" else -1  # Over: a favore se la linea sale; Under: se scende
+                        if L1 != L0:
+                            mv = 1 if (L1 - L0) * sgn > 0 else -1
+                        elif fair0 and fair1:
+                            d = (fair1 - fair0) * sgn
+                            mv = 1 if d > 0.01 else (-1 if d < -0.01 else 0)
+                        else:
+                            continue
+                        clv.append((mv, (L1 - L0) * sgn, side))
             if gid not in games_done[sp]:
                 continue
             for pid, ms in g.get("p", {}).items():
@@ -136,7 +146,13 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
                     q_med = med or over
                     e, pb = _ev(p, fair, q_med)
                     if e >= min_ev and q_med <= 3.5:
-                        picks.append((over, q_med, b365, y, pb))
+                        picks.append((over, q_med, b365, y, pb, "over"))
+                    if under_ok(sp, m) and under:
+                        med_u = v_[8] if len(v_) > 8 and v_[8] else under
+                        b365_u = v_[9] if len(v_) > 9 else None
+                        e, pb = _ev(1 - p, (1 - fair) if fair else None, med_u)
+                        if e >= min_ev and med_u <= 3.5:
+                            picks.append((under, med_u, b365_u, 1 - y, pb, "under"))
         if not test and not clv:
             continue
         res = {}
@@ -152,6 +168,7 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
             roi = lambda k: round(sum((x[k] - 1) if x[3] else -1 for x in picks) / len(picks), 3)
             bp = [x for x in picks if x[2]]
             res["picks"] = {"n": len(picks), "w": sum(x[3] for x in picks), "exp": round(sum(x[4] for x in picks), 1),
+                            "under": sum(1 for x in picks if x[5] == "under"),
                             "roi": roi(0), "roi_med": roi(1),
                             "roi_b365": round(sum((x[2] - 1) if x[3] else -1 for x in bp) / len(bp), 3) if bp else None,
                             "n_b365": len(bp)}
@@ -159,6 +176,7 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
             n = len(clv)
             dl = [x[1] for x in clv if x[1] != 0]
             res["clv"] = {"n": n, "pro": round(sum(1 for x in clv if x[0] > 0) / n, 3), "contro": round(sum(1 for x in clv if x[0] < 0) / n, 3),
-                          "linea": round(sum(dl) / len(dl), 2) if dl else 0.0}
+                          "linea": round(sum(dl) / len(dl), 2) if dl else 0.0,
+                          "under": sum(1 for x in clv if x[2] == "under")}
         out[sp] = res
     return out

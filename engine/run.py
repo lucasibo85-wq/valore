@@ -864,7 +864,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                 budget_pl -= 1
                 pst[ev["id"]] = {"t": now.replace(microsecond=0).isoformat(), "n": len(rows)}
                 if rows:
-                    new.setdefault(ck, {})[ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365")] for r in rows]
+                    new.setdefault(ck, {})[ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365"), r.get("med_u"), r.get("b365_u")] for r in rows]
                 log("PropLine %s %s – %s: %d linee" % (ck, an, hn, len(rows)))
         st["propline_used"] = propline.STATS.get("used_today")
         if propline.STATS.get("sample") is not None:
@@ -889,7 +889,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
             remember_rem(rem)
             evst[ev["id"]] = {"t": now.replace(microsecond=0).isoformat(), "n": len(rows)}
             if rows:
-                new["nba"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365")] for r in rows]
+                new["nba"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365"), r.get("med_u"), r.get("b365_u")] for r in rows]
             log("Quote NBA %s – %s: %d linee" % (an, hn, len(rows)))
 
     # ---- Eurolega: vincente, handicap e totale (3 crediti), una volta ogni refresh_hours se ci sono partite entro 36 ore
@@ -970,7 +970,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                 rows, rem = odds.event_props(sk, match["id"], smarkets, sreg, odds.SOCCER_PROP_MAP)
                 st["used"] += odds.LAST["cost"] if odds.LAST.get("cost") is not None else cost
                 remember_rem(rem)
-                new["soccer_props"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365")] for r in rows]
+                new["soccer_props"][ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365"), r.get("med_u"), r.get("b365_u")] for r in rows]
     log("Quote: %d crediti usati oggi su %d%s" % (st["used"], budget,
         "" if st.get("remaining") is None else ", %d rimasti nel mese" % st["remaining"]))
     state["odds_usage"] = st
