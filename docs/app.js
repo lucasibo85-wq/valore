@@ -164,6 +164,16 @@ function nbCdf(k, mu, r) {
 }
 function nbPmf(k, mu, r) { return nbCdf(k, mu, r) - nbCdf(k - 1, mu, r); }
 /** Probabilita' di over, under e rimborso (linee intere) */
+/** Mediana: il valore che il giocatore supera in meta' delle partite. Con statistiche "a coda lunga" (yard, punti di
+    chi ogni tanto esplode) e' piu' bassa della media: per questo un Under puo' avere valore anche con la proiezione sopra la linea. */
+function medianOf(mu, r) {
+  if (!(mu > 0)) return 0;
+  let k = 0;
+  while (k < 400 && nbCdf(k, mu, r) < 0.5) k++;
+  return k;
+}
+/** Media e mediana se sono diverse in modo visibile */
+const projTxt = e => { const md = medianOf(e.mu, e.r); return Math.abs(md - e.mu) >= 0.8 ? `${e.mu.toFixed(1)}<small class="medn">mediana ${md}</small>` : e.mu.toFixed(1); };
 function probs(line, mu, r) {
   const L = Number(line);
   if (Number.isInteger(L)) {
@@ -2876,7 +2886,7 @@ function playerRowOld(sport, p, m, e, showMk) {
     <div class="grid4">
       <div class="kv"><span>Linea${e.src ? '' : ' (stima)'}</span><span>${sideLbl} ${e.line}</span></div>
       <div class="kv"><span>Quota</span><span>${e.odds ? e.odds.toFixed(2) : '—'}</span></div>
-      <div class="kv"><span>Proiezione</span><span class="model">${BERNOULLI.has(m) ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1)}</span></div>
+      <div class="kv"><span>Proiezione</span><span class="model">${BERNOULLI.has(m) ? pct(1 - Math.exp(-e.mu)) : projTxt(e)}</span></div>
       <div class="kv"><span>Prob.</span><span class="model">${pct(e.p)}</span></div>
     </div>
     <div class="row"><span class="tiny muted" style="width:64px">Ultime ${hits.length}</span>
@@ -2997,7 +3007,7 @@ function viewPlayer(sport, id, g, mq) {
       ${S.dvpOpen && dvpHistOk(p, sport) ? dvpHistCard(p, m, sport) : ''}
       <div class="card">
         <div class="grid3">
-          <div class="kv"><span>Proiezione</span><span class="model big">${bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1)}</span></div>
+          <div class="kv"><span>Proiezione (media)</span><span class="model big">${bern ? pct(1 - Math.exp(-e.mu)) : projTxt(e)}</span></div>
           <div class="kv"><span>Sopra la linea</span><span class="big">${hitsO}/${vals.length}</span></div>
           <div class="kv"><span>Fonte quote</span><span style="font-size:13px">${esc(e.src || '—')}</span></div>
         </div>
@@ -3006,6 +3016,10 @@ function viewPlayer(sport, id, g, mq) {
           <div class="field"><label for="in-over">Quota ${bern ? 'Sì' : 'Over'}</label><input id="in-over" inputmode="decimal" data-act="odds" data-k="over" value="${e.over || ''}" placeholder="—"></div>
           ${noUnder(sport, m) ? '<div></div>' : `<div class="field"><label for="in-under">Quota ${bern ? 'No' : 'Under'}</label><input id="in-under" inputmode="decimal" data-act="odds" data-k="under" value="${e.under || ''}" placeholder="—"></div>`}
         </div>
+        ${(() => { if (bern) return ''; const md = medianOf(e.mu, e.r), L = Number(e.line);
+          if (e.mu > L && md < L) return `<p class="note" style="margin:0">La media (${e.mu.toFixed(1)}) è sopra la linea ma la mediana (${md}) è sotto: in più di metà delle partite resta sotto ${L}, sono le poche partite molto alte ad alzare la media. Per questo l'Under può avere valore.</p>`;
+          if (e.mu < L && md > L) return `<p class="note" style="margin:0">La media (${e.mu.toFixed(1)}) è sotto la linea ma la mediana (${md}) è sopra: in più di metà delle partite supera ${L}, sono le poche partite molto basse ad abbassare la media.</p>`;
+          return ''; })()}
         <div class="grid2">${sideBox('over', bern ? 'Sì' : 'Over ' + e.line, e.pOver, e.over, evO, kO)}${noUnder(sport, m) ? '' : sideBox('under', bern ? 'No' : 'Under ' + e.line, e.pUnder, e.under, evU, kU)}</div>
         ${S.manual[key] ? '<button class="chip" data-act="clearOdds" style="align-self:flex-start">Ripristina quote automatiche</button>' : ''}
       </div>
@@ -3141,7 +3155,7 @@ function viewCard(sport, id, g) {
     return `<a href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}" style="display:grid;grid-template-columns:30px minmax(0,1.3fr) 0.9fr 0.8fr repeat(4,0.62fr);gap:4px;align-items:center;padding:10px 0;border-top:1px solid var(--line)">${favBtn(fs, 'width:30px;height:30px')}
       <span style="font-size:13px;font-weight:600">${label}${val ? ` <span class="badge val" style="font-size:10px;padding:1px 6px">${sgn(e.ev, 0)}</span>` : ''}</span>
       <span class="mono small b" style="white-space:nowrap;font-size:12px">${sideLbl} ${e.line}${e.odds ? `<span class="tiny muted" style="display:block">@${e.odds.toFixed(2)}</span>` : ''}</span>
-      <span class="mono small b model">${pct(e.p)}<span class="tiny muted" style="display:block">${bern ? '' : 'proj ' + e.mu.toFixed(1)}</span></span>
+      <span class="mono small b model">${pct(e.p)}<span class="tiny muted" style="display:block">${bern ? '' : 'proj ' + e.mu.toFixed(1) + (Math.abs(medianOf(e.mu, e.r) - e.mu) >= 0.8 ? ' · med ' + medianOf(e.mu, e.r) : '')}</span></span>
       ${fracCell(ht.l5)}${fracCell(ht.l10)}${fracCell(ht.sea)}${fracCell(ht.vs)}</a>`;
   }).join('');
   const vs = gamesOf(sport, p).filter(x => x[1] === oppKey(p)).slice(0, 8);

@@ -502,3 +502,6 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .occ-p small{font-size:11px;color:var(--text2)}
 .occ-why{margin:2px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--text2)}
 .occ-why li::marker{color:var(--accent)}
+
+/* mediana sotto la proiezione */
+.kv .medn{display:block;font-size:11px;font-weight:500;color:var(--text2);font-family:var(--mono);margin-top:1px}
