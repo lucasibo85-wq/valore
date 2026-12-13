@@ -84,7 +84,7 @@ function availSports(withTennis) {
   const all = ['nba', 'eul', 'soccer', 'nfl', 'nhl', 'mlb'].concat(withTennis ? ['tennis'] : []);
   return all.filter(s => S.data && S.data[s] && ((S.data[s].players && S.data[s].players.length) || (S.data[s].matches && S.data[s].matches.length) || (S.data[s].games && S.data[s].games.length) || s === 'nba' || s === 'soccer'));
 }
-const mkOf = sport => { const m = S.market && S.market[sport]; return m && (MARKETS[sport] || []).some(x => x[0] === m) ? m : DEFAULT_MK[sport]; };
+const mkOf = sport => { const m = S.market && S.market[sport]; return m && (m === 'trend' || (MARKETS[sport] || []).some(x => x[0] === m)) ? m : DEFAULT_MK[sport]; };
 const mkList = (sport, p) => MARKETS[sport].filter(x => !p || (p.mk && p.mk[x[0]]));
 const rawGames = sport => sport === 'soccer' ? ((S.data.soccer || {}).matches || []) : sport === 'tennis' ? ((S.data.tennis || {}).matches || []) : ((S.data[sport] || {}).games || []);
 /* Partite finite: tolte da elenchi, menu e proposte (restano raggiungibili da scommesse e preferiti).
