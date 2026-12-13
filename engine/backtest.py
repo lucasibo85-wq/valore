@@ -1,8 +1,8 @@
 """Controllo sulle ultime settimane gia' giocate (NFL): il modello rifatto "come se fosse quel giorno", usando solo le
 partite precedenti, e confrontato con quello che e' successo davvero.
 
-Linea di riferimento: la media del giocatore nelle 8 partite precedenti arrotondata a .5 (vicina a quella che mette il
-bookmaker). Per ogni fascia di probabilita' prevista (es. 55-65%) si guarda quante volte l'Over e' uscito davvero:
+Linea di riferimento: la MEDIANA del giocatore nelle 8 partite precedenti, a .5 (i bookmaker fissano la linea vicino
+al valore che il giocatore supera in meta' delle partite, non alla media, che per le yard e' piu' alta). Per ogni fascia di probabilita' prevista (es. 55-65%) si guarda quante volte l'Over e' uscito davvero:
 se il modello e' tarato bene, le giocate al 60% escono circa il 60% delle volte. Si confrontano il metodo vecchio
 (partenza dalla media del ruolo) e quello nuovo (partenza dalla media recente del giocatore)."""
 import datetime as dt
@@ -38,11 +38,12 @@ def nfl(logs, today, days=21, half_life=6, prior_exposure=2.0):
             fac = {m: opp_f.get(r["opp"], {}).get(m, 1.0) for m in MK}
             proj = models.project(hist, "nfl", MK, priors, 1.0, 0.0, fac, half_life, prior_exposure, own_prior=own)
             for m, comps in MK.items():
-                prev = [models.market_value(g, comps, m) for g in hist[:8]]
+                prev = sorted(models.market_value(g, comps, m) for g in hist[:8])
                 avg = sum(prev) / len(prev)
                 if avg < MIN_AVG[m]:
                     continue
-                line = math.floor(avg) + 0.5
+                med = (prev[(len(prev) - 1) // 2] + prev[len(prev) // 2]) / 2
+                line = math.floor(med) + 0.5
                 mu, rr = proj[m]
                 p = models.prob_over(line, mu, rr)
                 rows.append((p, 1 if models.market_value(r, comps, m) > line else 0, mu, models.market_value(r, comps, m)))

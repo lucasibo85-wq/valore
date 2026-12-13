@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import backtest, calib, espn, euroleague, gamelog, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
+from . import backtest, calib, espn, euroleague, gamelog, linearch, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -545,6 +545,15 @@ def main():
     safe("storico consigli", track.update, app, now, matches, dict(ev_logs), log)
     safe("pagine squadra", team_pages, app, matches, teams)
     safe("riepilogo", pregame_snapshots, app, now)
+    # linee vere dei bookmaker con la proiezione di quel momento: dopo le partite, il controllo che conta davvero
+    arch = safe("archivio linee", linearch.snapshot, app, now)
+    if arch:
+        real = safe("controllo linee vere", linearch.evaluate, arch, dict(ev_logs))
+        if real:
+            app.setdefault("bt", {})["real"] = real
+            for sp_, x in real.items():
+                log("Linee vere %s: %d prove, previsto %.0f%% uscito %.0f%%%s" % (sp_.upper(), x["n"], x["p"] * 100, x["y"] * 100,
+                    (", giocate con valore %d (vinte %d, attese %.0f, rendimento %+.0f%%)" % (x["picks"]["n"], x["picks"]["w"], x["picks"]["exp"], x["picks"]["roi"] * 100)) if "picks" in x else ""))
     diag["errors"] = ERRORS
     app["errors"] = ERRORS
     secure.write_outputs(OUT_DIR, {"app": app, "hist": hist, "results": results, "diag": diag})

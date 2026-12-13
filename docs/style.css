@@ -505,3 +505,5 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 
 /* mediana sotto la proiezione */
 .kv .medn{display:block;font-size:11px;font-weight:500;color:var(--text2);font-family:var(--mono);margin-top:1px}
+
+.calg.few{opacity:.5}
