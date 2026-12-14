@@ -45,3 +45,6 @@ sys.argv = ["run"]
 run.main()
 json.dump({k: (sp, d.isoformat(), h, a) for k, (sp, d, h, a) in fake_espn.EVENT_INDEX.items()}, open(idx_path, "w"))
 print("output in", tmp)
+# prove mirate (rientri da infortunio): girano a ogni esecuzione dei dati finti
+from tests import test_rientro  # noqa: E402
+test_rientro.main()
