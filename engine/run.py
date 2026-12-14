@@ -1004,6 +1004,38 @@ def name_key(n):
 AVAIL = (("out", 0.0), ("doubtful", 0.25), ("questionable", 0.5), ("day-to-day", 0.75), ("game time", 0.6), ("probable", 0.9))
 
 
+RAMP = {0: 0.72, 1: 0.82, 2: 0.9}  # minuti dopo un infortunio: quota dei minuti di prima, per partite gia' giocate dal rientro
+
+
+def return_ramp(games, tg, missed_now, today):
+    """Rientro da un'assenza di almeno 3 partite di squadra: nelle prime partite gli allenatori limitano i minuti.
+    Ritorna (minuti attesi, nota) oppure None se il giocatore non sta rientrando.
+    games: partite del giocatore dalla piu' recente; tg: partite della squadra [(gid, data)] in ordine;
+    missed_now: partite di squadra saltate subito prima di oggi."""
+    def dmean(rows):
+        mins = [float(r["min"]) for r in rows[:10]]
+        return models.wmean(mins, models.decay_weights(len(mins), 4)) if mins else 0.0
+    dates = [d for _, d in tg]
+    if missed_now >= 3:
+        if (today - dt.date.fromisoformat(games[0]["date"])).days > 60:
+            return None  # assenza lunghissima o fine stagione: se ne occupa gia' il filtro sugli assenti
+        base = dmean(games)
+        return base * RAMP[0], "Rientra dopo %d partite saltate: minuti limitati (%.0f invece di %.0f)" % (missed_now, base * RAMP[0], base)
+    for i in range(min(2, len(games) - 1)):
+        a, b = games[i + 1]["date"], games[i]["date"]
+        if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 60 or games[i + 1].get("team") != games[i].get("team"):
+            break  # pausa estiva o cambio di squadra, non un infortunio
+        gap = sum(1 for d in dates if a < d < b)
+        if gap >= 3:
+            n = i + 1  # partite gia' giocate dal rientro
+            base = dmean(games[i + 1:])
+            post = sum(float(r["min"]) for r in games[:n]) / n
+            exp = min(base, max(base * RAMP[n], post))
+            return exp, "Rientrato da %d partit%s dopo %d saltate: minuti in risalita (%.0f, prima %.0f)" % (
+                n, "a" if n == 1 else "e", gap, exp, base)
+    return None
+
+
 def availability(status):
     s = (status or "").lower()
     for k, v in AVAIL:
@@ -1214,6 +1246,11 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 exp_min = models.wmean(mins, ws)
                 after = [g for g, d in tg if d > games[0]["date"]]
                 av = availability(status)
+                ramp_note = None
+                if av > 0 and len(after) < 4:
+                    rr_ = return_ramp(games, tg, len(after), today)
+                    if rr_:
+                        exp_min, ramp_note = rr_
                 if av == 0.0 or len(after) >= 4:
                     if exp_min >= 12:
                         missing.append((games[0]["name"], exp_min, sum(float(r["pts"]) for r in last10) / len(last10)))
@@ -1221,7 +1258,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 if exp_min < 8:
                     continue
                 cands.append({"pid": pid, "games": games, "status": status, "av": av, "exp": exp_min,
-                              "mins": mins, "ws": ws, "after": after})
+                              "mins": mins, "ws": ws, "after": after, "ramp": ramp_note})
             if not cands:
                 continue
             # --- ridistribuzione dei minuti verso 240
@@ -1323,6 +1360,8 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 cv = (sum((x - mmean) ** 2 for x in mins) / len(mins)) ** 0.5 / mmean if mmean else 1
                 rel = "A" if len(games) >= 20 and cv < 0.18 and not status else ("B" if len(games) >= 10 and cv < 0.3 else "C")
                 adj = list(notes_team)
+                if c.get("ramp"):
+                    adj.insert(0, c["ramp"])
                 if abs(c["exp2"] - c["exp"]) >= 1.0:
                     adj.insert(0, "Minuti %+.1f rispetto alla media recente" % (c["exp2"] - c["exp"]))
                 p = {
