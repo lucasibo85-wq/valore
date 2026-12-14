@@ -1023,7 +1023,7 @@ def return_ramp(games, tg, missed_now, today):
         return base * RAMP[0], "Rientra dopo %d partite saltate: minuti limitati (%.0f invece di %.0f)" % (missed_now, base * RAMP[0], base)
     for i in range(min(2, len(games) - 1)):
         a, b = games[i + 1]["date"], games[i]["date"]
-        if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 60 or games[i + 1].get("team") != games[i].get("team"):
+        if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 120 or games[i + 1].get("team") != games[i].get("team"):
             break  # pausa estiva o cambio di squadra, non un infortunio
         gap = sum(1 for d in dates if a < d < b)
         if gap >= 3:
@@ -1251,7 +1251,15 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                     rr_ = return_ramp(games, tg, len(after), today)
                     if rr_:
                         exp_min, ramp_note = rr_
-                if av == 0.0 or len(after) >= 4:
+                # assente da 4+ partite ma non piu' nel referto: se il bookmaker ha pubblicato una sua linea per
+                # questa partita quasi certamente gioca -> rientro con minuti limitati; senza linee resta fuori
+                long_ret = av > 0 and len(after) >= 4 and name_key(games[0]["name"]) in props
+                if long_ret:
+                    base_ = exp_min
+                    exp_min = base_ * RAMP[0]
+                    ramp_note = "Rientra dopo %d partite saltate (c'è una sua linea dal bookmaker): minuti limitati (%.0f invece di %.0f)" % (
+                        len(after), exp_min, base_)
+                if av == 0.0 or (len(after) >= 4 and not long_ret):
                     if exp_min >= 12:
                         missing.append((games[0]["name"], exp_min, sum(float(r["pts"]) for r in last10) / len(last10)))
                     continue
