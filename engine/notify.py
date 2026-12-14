@@ -91,16 +91,23 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
                 # senza almeno un bookmaker con entrambe le quote la giocata non e' affidabile e non si manda
                 if not fair or not nb:
                     continue
-                imp = fair
-                pb = 0.5 * pm + 0.5 * imp
-                e = pb * over - 1
-                if min_ev <= e <= MAX_EV and over <= MAX_ODDS_PROP:
-                    out.append({"k": "%s|%s|%s" % (p_["g"], p_["id"], mk), "e": e, "t": t, "sport": sp, "g": p_["g"], "kind": "prop",
-                                "pid": p_["id"], "m": mk, "line": float(line), "q": over, "p": pb,
-                                "label": "%s Over %s %s" % (p_["n"], line, MK_IT.get(mk, mk)),
-                                "txt": "%s <b>%s</b> (%s vs %s)\nOver %s %s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
-                                    icon, _esc(p_["n"]), _esc(p_.get("t", "")), _esc(p_.get("o", "")), line, MK_IT.get(mk, mk), over,
-                                    round(pm * 100), round(imp * 100), round(e * 100))})
+                # Over sempre; Under dove in Italia si gioca: NFL, non sui touchdown (come nell'app)
+                sides = [("over", over, pm, fair)]
+                if sp == "nfl" and "td" not in mk and under and mk not in models.BERNOULLI:
+                    sides.append(("under", under, 1 - pm, 1 - fair))
+                for side, q, pm_s, imp in sides:
+                    pb = 0.5 * pm_s + 0.5 * imp
+                    e = pb * q - 1
+                    if not (min_ev <= e <= MAX_EV and q <= MAX_ODDS_PROP):
+                        continue
+                    sl = "Over" if side == "over" else "Under"
+                    out.append({"k": "%s|%s|%s%s" % (p_["g"], p_["id"], mk, "" if side == "over" else "|u"), "e": e, "t": t, "sport": sp,
+                                "g": p_["g"], "kind": "prop", "side": side,
+                                "pid": p_["id"], "m": mk, "line": float(line), "q": q, "p": pb,
+                                "label": "%s %s %s %s" % (p_["n"], sl, line, MK_IT.get(mk, mk)),
+                                "txt": "%s <b>%s</b> (%s vs %s)\n%s %s %s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
+                                    icon, _esc(p_["n"]), _esc(p_.get("t", "")), _esc(p_.get("o", "")), sl, line, MK_IT.get(mk, mk), q,
+                                    round(pm_s * 100), round(imp * 100), round(e * 100))})
     return sorted(out, key=lambda x: -x["e"])
 
 

@@ -66,7 +66,12 @@ def update(app, now, matches, logs_by_sport, log=print):
                 continue
             else:
                 val = models.market_value(r, comps, v["m"])
-                v["o"] = "W" if val > float(v["ln"]) else "L"
+                if val == float(v["ln"]):
+                    v["o"] = "V"  # linea intera centrata: rimborso
+                elif v.get("sd") == "under":
+                    v["o"] = "W" if val < float(v["ln"]) else "L"
+                else:
+                    v["o"] = "W" if val > float(v["ln"]) else "L"
                 v["av"] = round(val, 1) if val != int(val) else int(val)
         n_set += 1
     old = (now - dt.timedelta(days=35)).strftime("%Y-%m-%dT%H:%M")
