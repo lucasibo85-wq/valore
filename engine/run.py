@@ -532,6 +532,24 @@ def main():
                 if k_ in bt:
                     log("Controllo NFL %s: %d prove, previsto %.0f%% uscito %.0f%%, Over>=55%% nel %.0f%% dei casi" % (
                         k_, bt[k_]["n"], bt[k_]["p"] * 100, bt[k_]["y"] * 100, bt[k_]["over55"] * 100))
+    for sp_, lg_ in (("nba", nba_logs), ("eul", eul_logs if eul_on else [])):
+        if not lg_:
+            continue
+        btb = safe("controllo " + sp_, backtest.basket, lg_, today, sp_)
+        if btb:
+            app.setdefault("bt", {})[sp_] = btb
+            for k_ in ("vecchio", "nuovo", "recente"):
+                c_ = (btb.get(k_) or {}).get("contorno")
+                if c_:
+                    log("Controllo %s %s (contorno): %d prove, previsto %.0f%% uscito %.0f%%, scarto %+.0f%%" % (
+                        sp_, k_, c_["n"], c_["p"] * 100, c_["y"] * 100, c_["bias"] * 100))
+    if app.get("bt"):
+        store.write_json("backtest.json", dict({"data": app["generated"]}, **{k: v for k, v in app["bt"].items() if k != "real"}))
+    if state.get("nba_calib_ver") != 2:
+        # NBA/Eurolega: cambiata la partenza delle proiezioni -> l'autocalibrazione imparata col metodo vecchio si azzera
+        for sp_ in ("nba", "eul"):
+            state.get("calib", {}).pop(sp_, None)
+        state["nba_calib_ver"] = 2
     if state.get("nfl_calib_ver") != 2:
         # NFL: l'autocalibrazione era stata imparata su uno storico senza le partite a zero (giocatori di contorno
         # sovrastimati -> correzione verso il basso applicata a tutti, anche ai migliori): si riparte da zero
@@ -1237,7 +1255,9 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 for m in markets:
                     fac[m] = opp_f.get(oid, {}).get(m, 1.0) * (home_f.get(m, 1.0) if side == "home" else (2 - home_f.get(m, 1.0)))
                 var_min = min(36.0, models.wmean([(m_ - c["exp"]) ** 2 for m_ in c["mins"]], c["ws"]))
-                c["proj"] = models.project(c["games"], "nba", markets, priors, c["exp2"], var_min, fac, 12, 60)
+                # partenza dalla media recente del giocatore (ultime 12), non da quella del ruolo: altrimenti chi tira o
+                # prende rimbalzi meno della media del suo ruolo (giocatori di contorno) veniva gonfiato
+                c["proj"] = models.project(c["games"], "nba", markets, priors, c["exp2"], var_min, fac, 12, 60, own_prior=True)
                 c["var_min"] = var_min
             # --- coerenza con i totali di squadra
             ta = team_avg.get(tid)
