@@ -1262,6 +1262,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
             # --- coerenza con i totali di squadra
             ta = team_avg.get(tid)
             k_base = {}
+            mx_team = None  # per il voto matchup nell'app: ritmo partita e punti attesi della squadra
             if ta:
                 exp_pts_team = ta["pts"] * opp_f.get(oid, {}).get("pts", 1.0)
                 if total and hsp is not None:
@@ -1271,6 +1272,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                     notes_team.append("Punti attesi squadra %.0f (quote ESPN: totale %.1f, handicap %+.1f)" % (implied, total, spread or 0))
                 else:
                     pace = 1.0
+                mx_team = {"pace": round(pace, 3) if total and hsp is not None else None, "pt": round(exp_pts_team, 1), "pa": round(ta["pts"], 1)}
                 targets = {"pts": exp_pts_team,
                            "reb": ta["reb"] * opp_f.get(oid, {}).get("reb", 1.0) * (pace ** 0.4),
                            "ast": ta["ast"] * opp_f.get(oid, {}).get("ast", 1.0) * (pace ** 0.6),
@@ -1329,6 +1331,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                     "m": round(c["exp2"], 1), "m0": round(c["exp"], 1), "rel": rel, "cv": round(cv, 2),
                     "adj": adj, "mk": proj,
                     "of": {m: round(opp_f.get(oid, {}).get(m, 1.0), 3) for m in markets},
+                    "mx": mx_team,
                     "a30": {m: round(sum(models.market_value(r, cc, m) for r in games[:30]) / len(games[:30]), 2)
                             for m, cc in markets.items()},
                     "l": [[r["date"], tabbr(r["opp"]), round(float(r["min"]))] + [int(float(r[b])) for b in base] + [int(float(r.get("home") or 0))] + q1_cols(r)

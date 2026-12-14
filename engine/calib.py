@@ -122,8 +122,10 @@ def record(state, app, now, factors):
                 continue
             if sport == "soccer" and p.get("ps", 1) < 0.6:
                 continue
-            P.setdefault(p["g"], {"t": times.get(p["g"]), "p": {}})["p"][p["id"]] = {
-                m: [round(v[0] / f.get(m, 1.0), 4), v[1]] for m, v in p["mk"].items()}
+            rec = {m: [round(v[0] / f.get(m, 1.0), 4), v[1]] for m, v in p["mk"].items()}
+            if sport in ("nba", "eul") and p.get("m"):
+                rec["min"] = [round(float(p["m"]), 1), None]  # minuti attesi: per misurare lo scarto con quelli giocati
+            P.setdefault(p["g"], {"t": times.get(p["g"]), "p": {}})["p"][p["id"]] = rec
     T = preds.setdefault("soccer_tm", {})
     for m in app.get("soccer", {}).get("matches", []):
         st = _start(m.get("t"))
@@ -150,7 +152,7 @@ def evaluate(state, logs_by_sport, results, today):
             from . import props
             markets = props.SPORTS[sport]["markets"]
         else:
-            markets = models.NBA_MARKETS if sport in ("nba", "eul") else models.SOC_MARKETS
+            markets = dict(models.NBA_MARKETS, min=["min"]) if sport in ("nba", "eul") else models.SOC_MARKETS
         C = cal.setdefault(sport, {})
         for gid in list(P):
             if gid not in have:
@@ -223,6 +225,8 @@ def factors(state, sport, today=None):
     today = today or dt.datetime.utcnow().date()
     out = {}
     for m, days in state.get("calib", {}).get(sport, {}).items():
+        if m == "min":
+            continue  # solo misura, non corregge niente
         n, smu, sact = _agg(days, 7, today)[:3]
         if n < 80 or smu <= 0:
             continue

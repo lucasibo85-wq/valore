@@ -70,6 +70,18 @@ BK_MIN_AVG = {"pts": 5, "reb": 2, "ast": 1.5, "fg3m": 0.8}
 BK_VARIANTS = (("vecchio", False, 12), ("nuovo", True, 12), ("recente", True, 8))
 
 
+def _pg(pos):
+    """Ruolo come nel DvP dell'app (run.pos_group): G, F, C."""
+    p = str(pos or "").upper()
+    if not p:
+        return ""
+    if p.startswith("C"):
+        return "C"
+    if p.startswith("G") or p in ("PG", "SG"):
+        return "G"
+    return "F"
+
+
 def basket(logs, today, sport="nba", days=14, prior_minutes=60):
     """Come nfl(), ma per il basket: minuti attesi = media pesata delle ultime 10 (come l'app prima della
     ridistribuzione). Diviso tra titolari (>= 28 minuti attesi) e giocatori di contorno, dove il difetto della
@@ -79,6 +91,14 @@ def basket(logs, today, sport="nba", days=14, prior_minutes=60):
     if len(train) < 3000:
         return None
     priors = models.league_priors("nba", train, BK_MK, (today - dt.timedelta(days=380)).isoformat())
+    # DvP calcolato solo con le partite PRIMA del periodo di prova (stessa finestra e stessa formula dell'app)
+    since_d = (today - dt.timedelta(days=days + 150)).isoformat()
+    opp_sq, _ = models.opponent_factors(train, BK_MK, since_d, k=15)
+    by_pos = defaultdict(list)
+    for r in train:
+        if r["date"] >= since_d:
+            by_pos[_pg(r.get("pos"))].append(r)
+    opp_ru = {pg: models.opponent_factors(rows_, BK_MK, since_d, k=15)[0] for pg, rows_ in by_pos.items() if len(rows_) > 500}
     byp = defaultdict(list)
     for r in sorted(logs, key=lambda r: r["date"], reverse=True):
         byp[str(r["pid"])].append(r)
@@ -97,10 +117,27 @@ def basket(logs, today, sport="nba", days=14, prior_minutes=60):
         var_min = min(36.0, models.wmean([(m_ - exp) ** 2 for m_ in mins], ws))
         tests.append((r, hist, exp, var_min))
     res = {}
-    for name, own, hl in BK_VARIANTS:
+    # minuti attesi (media pesata delle ultime 10) contro minuti giocati, solo per chi ha giocato
+    mn = {}
+    for grp, f_ in (("titolari", lambda e: e >= 28), ("stelle", lambda e: e >= 32), ("contorno", lambda e: e < 28)):
+        sel = [(e, float(r["min"])) for r, _, e, _ in tests if f_(e) and float(r["min"]) > 0]
+        if sel:
+            se, sr = sum(x[0] for x in sel), sum(x[1] for x in sel)
+            mn[grp] = {"n": len(sel), "exp": round(se / len(sel), 1), "real": round(sr / len(sel), 1),
+                       "bias": round(sr / se - 1, 3), "mae": round(sum(abs(x[1] - x[0]) for x in sel) / len(sel), 1)}
+    if mn:
+        res["minuti"] = mn
+    variants = list(BK_VARIANTS) + [("dvp_sq", True, 12), ("dvp_ruolo", True, 12)]
+    for name, own, hl in variants:
         rows = []
         for r, hist, exp, var_min in tests:
-            proj = models.project(hist, "nba", BK_MK, priors, exp, var_min, {}, hl, prior_minutes, own_prior=own)
+            if name == "dvp_sq":
+                fac = opp_sq.get(r["opp"], {})
+            elif name == "dvp_ruolo":
+                fac = opp_ru.get(_pg(hist[0].get("pos")), {}).get(r["opp"], {})
+            else:
+                fac = {}
+            proj = models.project(hist, "nba", BK_MK, priors, exp, var_min, fac, hl, prior_minutes, own_prior=own)
             for m, comps in BK_MK.items():
                 prev = sorted(models.market_value(g, comps, m) for g in hist[:10])
                 if sum(prev) / len(prev) < BK_MIN_AVG[m]:
@@ -129,6 +166,7 @@ def basket(logs, today, sport="nba", days=14, prior_minutes=60):
                         "y55": round(sum(x[1] for x in hi_) / len(hi_), 3) if hi_ else None,
                         "p55": round(sum(x[0] for x in hi_) / len(hi_), 3) if hi_ else None,
                         "bias": round(sum(x[3] for x in sel_) / max(1e-9, sum(x[2] for x in sel_)) - 1, 3),
-                        "brier": round(sum((x[0] - x[1]) ** 2 for x in sel_) / n, 4), "b": b}
+                        "brier": round(sum((x[0] - x[1]) ** 2 for x in sel_) / n, 4), "b": b,
+                        "mae": round(sum(abs(x[3] - x[2]) for x in sel_) / n, 3)}
         res[name] = out
     return {"giorni": days, "dal": cut, **res} if res else None

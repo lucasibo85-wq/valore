@@ -1367,6 +1367,42 @@ function gameRow(o) {
 }
 /** Forma recente come su bet365: pallini verdi (vittoria), grigi (pareggio), rossi (sconfitta); l'ultima partita a destra, sottolineata */
 /** Freccia del movimento della quota rispetto alla prima vista: ▼ scesa (ci puntano), ▲ salita */
+/** Linea mossa da quando l'app l'ha vista la prima volta (p.oo[m] = [linea, quota Over]) */
+function lineMove(p, m, e) {
+  const o0 = (p.oo || {})[m];
+  if (!o0 || o0[0] == null || !e.src || e.src === 'manuale') return '';
+  const L0 = Number(o0[0]), L = Number(e.line);
+  if (!isFinite(L0) || !isFinite(L) || L0 === L) return '';
+  return `<span class="lmv ${L > L0 ? 'up' : 'dn'}" title="Prima linea vista ${L0}">${L > L0 ? '▲' : '▼'}<small>da ${L0}</small></span>`;
+}
+/** Voto matchup A-F (basket): difesa avversaria contro il ruolo (DvP), ritmo della partita e punti attesi della
+    squadra (dalle quote). Punteggio = scostamento % dalla media: A >= +7%, B >= +3%, C tra -3% e +3%, D fino a -7%, F sotto. */
+const MX_W = { pts: 0.5, reb: 0.4, ast: 0.6, fg3m: 0.6, blk: 0.3, stl: 0.4 };
+function mxGrade(sport, p, m) {
+  if (!isB(sport)) return null;
+  const mm = ({ q1p: 'pts', q1r: 'reb', q1a: 'ast', dd: 'pts', tdd: 'pts' })[m] || m;
+  const comps = (mkInfo('nba', mm) || [])[2];
+  if (!comps || !comps.length) return null;
+  const X = p.mx || {};
+  const parts = [];
+  let sc = 0, nd = 0;
+  for (const c of comps) {
+    const dv = dvpRank(sport, p.o, c, p.pos);
+    if (!dv) continue;
+    let t = dv.f - 1;
+    parts.push([`Difesa ${p.o} contro ${dv.by ? POS_LBL[dv.by] : 'tutti'} · ${mkLabel('nba', c).toLowerCase()}`, `${dv.r}° su ${dv.n} (${sgn(dv.f - 1, 0)})`]);
+    if (c === 'pts' && X.pt && X.pa) t += 0.5 * (X.pt / X.pa - 1);
+    else if (X.pace) t += (MX_W[c] || 0.5) * (X.pace - 1);
+    sc += t; nd++;
+  }
+  if (!nd) return null;
+  sc /= nd;
+  if (X.pace) parts.push(['Ritmo partita (totale del bookmaker vs medie delle due squadre)', sgn(X.pace - 1, 0)]);
+  if (X.pt && X.pa) parts.push([`Punti attesi ${p.t}`, `${X.pt.toFixed(0)} (media ${X.pa.toFixed(0)})`]);
+  const g = sc >= 0.07 ? 'A' : sc >= 0.03 ? 'B' : sc > -0.03 ? 'C' : sc > -0.07 ? 'D' : 'F';
+  return { g, s: sc, parts };
+}
+const mxBadge = x => x ? `<span class="mxg mx${x.g}">${x.g}</span>` : '';
 function moveArrow(q, open) {
   if (!q || !open) return '';
   const r = q / open;
@@ -1786,7 +1822,10 @@ function viewStato() {
   const F = C.factors || {};
   const nK = n => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + 'k' : String(n);
   const calHdr = `<div class="calg calh"><span>Mercato</span><span>N</span><span>Errore</span><span>Prev → Reale</span><span>Corr.</span></div>`;
-  const calRows = (sport) => Object.entries(C[sport] || {}).filter(([m]) => m !== 'tov' && (sport !== 'eul' || EUL_MK.includes(m))).sort((a, b) => b[1].n - a[1].n).map(([m, r]) => `<div class="calg">
+  const calRows = (sport) => Object.entries(C[sport] || {}).filter(([m]) => m !== 'tov' && (sport !== 'eul' || EUL_MK.includes(m) || m === 'min')).sort((a, b) => (a[0] === 'min') - (b[0] === 'min') || b[1].n - a[1].n).map(([m, r]) => m === 'min' ? `<div class="calg">
+      <span class="b calm">Minuti</span><span class="mono">${nK(r.n)}</span>
+      <span class="mono" style="color:${Math.abs(r.bias || 0) <= 0.03 ? 'var(--model)' : 'var(--book)'}">${r.bias == null ? '—' : sgn(r.bias)}</span>
+      <span class="mono">errore ±${r.mae} min</span><span class="mono">—</span></div>` : `<div class="calg">
       <span class="b calm">${esc(mkLabel(sport, m))}</span><span class="mono">${nK(r.n)}</span>
       <span class="mono" style="color:${Math.abs(r.bias || 0) <= 0.04 ? 'var(--model)' : 'var(--book)'}">${r.bias == null ? '—' : sgn(r.bias)}</span>
       <span class="mono">${pct(r.p)} → <span style="color:${Math.abs(r.p - r.y) <= 0.03 ? 'var(--text)' : 'var(--book)'}">${pct(r.y)}</span></span><span class="mono">${F[sport] && F[sport][m] ? '×' + F[sport][m].toFixed(2) : '—'}</span></div>`).join('');
@@ -1831,8 +1870,11 @@ function viewStato() {
         const lab = { vecchio: 'Vecchio', nuovo: 'Nuovo', recente: 'Recente' };
         const row = (k, g) => { const x = (B[k] || {})[g]; if (!x) return ''; return `<div class="calg"><span class="b calm">${lab[k]}</span><span class="mono">${x.n}</span><span class="mono">${x.bias >= 0 ? '+' : ''}${Math.round(x.bias * 100)}%</span><span class="mono">${pct(x.p)} → ${pct(x.y)}</span><span class="mono">${x.p55 == null ? '–' : pct(x.p55) + '→' + pct(x.y55)}</span></div>`; };
         const grp = g => `<div class="calg calh"><span>${g === 'contorno' ? 'Contorno' : 'Titolari'}</span><span>N</span><span>Scarto</span><span>Prev → Reale</span><span>≥55%</span></div>${row('vecchio', g)}${row('nuovo', g)}${row('recente', g)}`;
-        return `<div class="league">${sp === 'nba' ? 'NBA' : 'Eurolega'} · prova sugli ultimi ${B.giorni} giorni</div>${grp('contorno')}${grp('titolari')}
-          <p class="note" style="margin-top:6px">Punti, rimbalzi, assist e triple rifatti come se fosse il giorno della partita, linea alla mediana delle 10 precedenti. Contorno = meno di 28 minuti attesi. Scarto = risultati veri rispetto alle proiezioni (negativo: il modello era troppo alto). ≥55% = quando il modello vedeva l'Over probabile, quanto prevedeva → quanto è uscito. Vecchio = partenza dalla media del ruolo; Nuovo = dalla media recente del giocatore (in uso ora); Recente = come Nuovo, con più peso alle ultime partite.</p>`; }).join('')}
+        const M = B.minuti || {};
+        const mins = Object.keys(M).length ? `<div class="calg calh"><span>Minuti</span><span>N</span><span>Scarto</span><span>Att. → gioc.</span><span>Err.</span></div>${[['stelle', 'Stelle'], ['titolari', 'Titolari'], ['contorno', 'Contorno']].map(([k, l]) => { const x = M[k]; return x ? `<div class="calg"><span class="b calm">${l}</span><span class="mono">${x.n}</span><span class="mono" style="color:${Math.abs(x.bias) <= 0.02 ? 'var(--model)' : 'var(--book)'}">${x.bias >= 0 ? '+' : ''}${Math.round(x.bias * 100)}%</span><span class="mono">${x.exp} → ${x.real}</span><span class="mono">±${x.mae}</span></div>` : ''; }).join('')}` : '';
+        const dv = (B.dvp_sq || B.dvp_ruolo) ? `<div class="calg calh"><span>DvP (tutti)</span><span>N</span><span>Errore</span><span>Prev → Reale</span><span>Brier</span></div>${[['nuovo', 'Senza DvP'], ['dvp_sq', 'DvP squadra'], ['dvp_ruolo', 'DvP ruolo']].map(([k, l]) => { const x = (B[k] || {}).tutti; return x ? `<div class="calg"><span class="b calm">${l}</span><span class="mono">${x.n}</span><span class="mono">${x.mae != null ? x.mae.toFixed(2) : '—'}</span><span class="mono">${pct(x.p)} → ${pct(x.y)}</span><span class="mono">${x.brier.toFixed(4)}</span></div>` : ''; }).join('')}` : '';
+        return `<div class="league">${sp === 'nba' ? 'NBA' : 'Eurolega'} · prova sugli ultimi ${B.giorni} giorni</div>${grp('contorno')}${grp('titolari')}${mins}${dv}
+          <p class="note" style="margin-top:6px">Punti, rimbalzi, assist e triple rifatti come se fosse il giorno della partita, linea alla mediana delle 10 precedenti. Contorno = meno di 28 minuti attesi. Scarto = risultati veri rispetto alle proiezioni (negativo: il modello era troppo alto). ≥55% = quando il modello vedeva l'Over probabile, quanto prevedeva → quanto è uscito. Vecchio = partenza dalla media del ruolo; Nuovo = dalla media recente del giocatore (in uso ora); Recente = come Nuovo, con più peso alle ultime partite. Minuti (stelle ≥32 attesi, titolari ≥28): media pesata delle ultime 10 prima della partita contro i minuti giocati (positivo = ha giocato più del previsto). DvP: errore medio della proiezione e Brier (più bassi = meglio) senza DvP, con il DvP di squadra (quello usato nelle proiezioni) e con il DvP per ruolo (quello mostrato nelle schede); se il DvP serve, l'errore scende.</p>`; }).join('')}
       ${(() => { const R = (S.data.bt || {}).real; if (!R) return `<div class="league">Linee vere dei bookmaker</div><p class="note">L'app salva da adesso le linee vere (l'ultima prima della partita) con la proiezione di quel momento. Dopo qualche settimana qui vedrai se le probabilità e il valore dell'app reggono sulle linee reali.</p>`;
         return `<div class="league">Linee vere dei bookmaker (ultimi 75 giorni)</div>` + Object.entries(R).map(([sp, x]) => `
           <div class="calg calh"><span>${esc(SPORT_LABEL[sp] || sp)}</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>
@@ -2885,11 +2927,11 @@ function playerRow(sport, p, m, e, showMk) {
     <div class="row" style="gap:12px;align-items:center">${headshot(sport, p, 52)}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1">
         <span class="pname">${esc(p.n)} <small>${esc(p.t)}</small></span>
-        <span class="pline">${sideLbl} ${bern ? '' : e.line + ' '}${esc(mkLabel(sport, m))}${e.src ? '' : ' <small class="muted">(stima)</small>'}</span>
+        <span class="pline">${sideLbl} ${bern ? '' : e.line + ' '}${esc(mkLabel(sport, m))}${e.src ? '' : ' <small class="muted">(stima)</small>'}${bern ? '' : lineMove(p, m, e)}</span>
         ${p.st ? `<span class="tiny" style="color:var(--book)">${esc(p.st)}</span>` : ''}${sport === 'soccer' && p.lu ? (p.ps >= 0.9 ? '<span class="tiny" style="color:var(--good);font-weight:700">Titolare ✓</span>' : p.ps < 0.3 ? '<span class="tiny" style="color:var(--bad2);font-weight:700">In panchina</span>' : '') : ''}</div>
       <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}${(() => { const o0 = (p.oo || {})[m]; return o0 && e.side === 'over' && e.src && e.src !== 'manuale' && Number(o0[0]) === Number(e.line) ? moveArrow(e.over, o0[1]) : ''; })()}</b></div>
       <div class="pk"><span>PROIEZ.</span><b style="color:${projCol}">${proj}</b></div></div>
-    ${badge ? `<div class="row" style="gap:6px">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span></div>` : ''}
+    ${badge || isB(sport) ? `<div class="row" style="gap:6px;align-items:center">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span>${(() => { const x = mxGrade(sport, p, m); return x ? `<span class="tiny muted" style="margin-left:auto">Matchup</span>${mxBadge(x)}` : ''; })()}</div>` : ''}
     ${hitChips(sport, p, m, e.line, e.side)}</a>`;
 }
 function playerRowOld(sport, p, m, e, showMk) {
@@ -2989,32 +3031,39 @@ function viewPlayer(sport, id, g, mq) {
   // compagni scelti (anche piu' di uno): "-id" = senza, "+id" = con
   const mSel = mates.length ? [].concat((S.pMate || {})[p.id] || []).filter(Boolean) : [];
   const mate = mSel.length ? mSel : '';
-  const nF = (filt ? 1 : 0) + mSel.length;
+  const minF = isB(sport) ? (S.pMin || 0) : 0;
+  const nF = (filt ? 1 : 0) + mSel.length + (minF ? 1 : 0);
   const mName = id => esc((mates.find(x => x[0] === id) || [0, '?'])[1]);
-  const pf = filt || mate ? Object.assign({}, p, { _rows: filterRows(sport, p, filt, mSel) }) : p;
+  const pf = filt || mate || minF ? Object.assign({}, p, { _rows: filterRows(sport, p, filt, mSel, minF) }) : p;
   const htx = pf === p ? hitTable(sport, p, m, e.line, side0) : hitTableRaw(sport, pf, m, e.line, side0);
   const fr = x => x ? x[0] / x[1] : null;
   const winVal = { sea: fr(htx.sea), h2h: fr(htx.vs), l5: fr(htx.l5), l10: fr(htx.l10), l20: fr(htx.l20) };
   const v10 = withM(sport, m, gamesOf(sport, p)).slice(0, 10).map(r => marketValue(sport, m, r, off));
   const avgU10 = v10.length ? v10.reduce((a, b) => a + b, 0) / v10.length : 0;
   const dv = dvpRank(sport, p.o, m, p.pos);
+  const mxg = mxGrade(sport, p, m);
   const gm = findGame(sport, p.g);
   const hasHome = gamesOf(sport, p).some(r => rowHome(sport, r) !== null);
   const hero = `<div class="card hero">
       <div class="row" style="gap:14px;align-items:center">${headshot(sport, p, 60)}
         <div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span class="hname">${esc(p.n)}</span>
           <span class="small muted">${esc(p.t)}${p.pos ? ' · ' + esc(p.pos) : ''}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min attesi' : sport === 'soccer' ? ' · titolare ' + pct(p.ps) : ''}</span>
-          <span class="small" style="color:var(--text2)">${p.h ? 'vs' : '@'} ${esc(p.o)}${gm ? ' · ' + esc(fmtTime(gm.t)) : ''}</span></div></div>
+          <span class="small" style="color:var(--text2)">${p.h ? 'vs' : '@'} ${esc(p.o)}${gm ? ' · ' + esc(fmtTime(gm.t)) : ''}</span>
+          ${mxg ? `<button class="chip mxbtn ${S.mxOpen ? 'on' : ''}" data-act="mxOpen">Matchup ${mxBadge(mxg)} <span class="muted">${S.mxOpen ? '▴' : '▾'}</span></button>` : ''}</div></div>
+      ${mxg && S.mxOpen ? `<div class="mxpanel">${mxg.parts.map(([k, v]) => `<div class="list-row"><span style="color:var(--text2)">${esc(k)}</span><span class="mono b">${esc(v)}</span></div>`).join('')}
+        <div class="list-row"><span class="b">Punteggio complessivo</span><span class="mono b">${sgn(mxg.s, 1)} → ${mxBadge(mxg)}</span></div>
+        <p class="note">Quanto la partita aiuta ${esc(mkLabel(sport, m).toLowerCase())} rispetto a una partita media: difesa avversaria contro il suo ruolo, ritmo e punti attesi dalle quote. A ≥ +7%, B ≥ +3%, C nella media, D fino a −7%, F sotto. Riassume l'avversario, non i minuti né la forma del giocatore.</p></div>` : ''}
       <div class="grid4 hstats">
         <div class="kv"><span>Media U10</span><span style="color:${(side0 === 'under' ? avgU10 < e.line : avgU10 > e.line) ? 'var(--good)' : 'var(--bad2)'}">${(side0 === 'under' ? avgU10 < e.line : avgU10 > e.line) ? '▲' : '▼'} ${bern ? pct(avgU10) : avgU10.toFixed(1)}</span></div>
-        <div class="kv"><span>Linea</span><span>${bern ? 'Sì' : e.line}</span></div>
+        <div class="kv"><span>Linea</span><span>${bern ? 'Sì' : e.line}${bern ? '' : lineMove(p, m, e)}</span></div>
         <div class="kv"><span>Hit rate</span><span style="color:${hitCol(winVal[win])}">${winVal[win] == null ? '—' : Math.round(winVal[win] * 100) + '%'}</span></div>
         <div class="kv" ${dv && dvpHistOk(p, sport) ? `role="button" tabindex="0" data-act="dvpOpen" style="cursor:pointer"` : ''}><span>${dv ? 'DvP' + (dv.by ? ' ' + dv.by : '') + (dvpHistOk(p, sport) ? ' ›' : '') : 'Avversario'}</span><span style="color:${dv ? (dv.r > dv.n * 2 / 3 ? 'var(--good)' : dv.r <= dv.n / 3 ? 'var(--bad2)' : 'var(--text)') : 'inherit'}">${dv ? dv.r + '°<small class="muted" style="font-size:11px">/' + dv.n + '</small>' : (p.of && p.of[m] ? ((p.of[m] >= 1 ? '+' : '−') + Math.abs((p.of[m] - 1) * 100).toFixed(0) + '%') : '—')}</span></div></div>
       ${barChart(sport, pf, m, e.line, side0, win, '')}
       <div class="row" style="gap:8px;align-items:stretch"><div class="seg wseg" style="flex:1;min-width:0">${[['sea', 'Stag.'], ['h2h', 'H2H'], ['l5', 'U5'], ['l10', 'U10'], ['l20', 'U20']].map(([k, l]) => `<button class="${win === k ? 'on' : ''}" data-act="pWin" data-v="${k}">${l}<small style="color:${win === k ? 'inherit' : hitCol(winVal[k])}">${winVal[k] == null ? '—' : Math.round(winVal[k] * 100) + '%'}</small></button>`).join('')}</div>
-        ${(hasHome || mates.length) ? `<button class="iconbtn fbtn ${S.fOpen || filt || mate ? 'on' : ''}" style="height:auto;width:52px" data-act="fOpen" aria-label="Filtri">${ICON_FILTER}${nF ? `<i>${nF}</i>` : ''}</button>` : ''}</div>
-      ${!S.fOpen && (filt || mate) ? `<div class="chips">${filt ? `<button class="chip on" data-act="pFilt" data-v="${filt}">${filt === 'casa' ? 'In casa' : 'In trasferta'} ✕</button>` : ''}${mSel.map(x => `<button class="chip on" data-act="pMateClear" data-k="${esc(p.id)}" data-v="${esc(x)}">${x[0] === '-' ? 'Senza' : 'Con'} ${mName(x.slice(1))} ✕</button>`).join('')}</div>` : ''}
+        ${(hasHome || mates.length || isB(sport)) ? `<button class="iconbtn fbtn ${S.fOpen || filt || mate || minF ? 'on' : ''}" style="height:auto;width:52px" data-act="fOpen" aria-label="Filtri">${ICON_FILTER}${nF ? `<i>${nF}</i>` : ''}</button>` : ''}</div>
+      ${!S.fOpen && (filt || mate || minF) ? `<div class="chips">${minF ? `<button class="chip on" data-act="pMin" data-v="${minF}">Min ≥ ${minF} ✕</button>` : ''}${filt ? `<button class="chip on" data-act="pFilt" data-v="${filt}">${filt === 'casa' ? 'In casa' : 'In trasferta'} ✕</button>` : ''}${mSel.map(x => `<button class="chip on" data-act="pMateClear" data-k="${esc(p.id)}" data-v="${esc(x)}">${x[0] === '-' ? 'Senza' : 'Con'} ${mName(x.slice(1))} ✕</button>`).join('')}</div>` : ''}
       ${S.fOpen ? `<div class="fpanel">
+      ${isB(sport) ? `<div class="chips"><span class="small muted" style="align-self:center">Minuti</span>${[[0, 'Tutte'], [20, '≥ 20'], [25, '≥ 25'], [30, '≥ 30']].map(([k, l]) => `<button class="chip ${minF === k ? 'on' : ''}" data-act="pMin" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
       ${hasHome ? `<div class="chips"><span class="small muted" style="align-self:center">Dove</span>${[['casa', 'In casa'], ['fuori', 'In trasferta']].map(([k, l]) => `<button class="chip ${filt === k ? 'on' : ''}" data-act="pFilt" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
       ${mates.length ? `<div class="small muted">Compagni · tocca una volta = <b style="color:var(--bad2)">senza</b>, due volte = <b style="color:var(--good)">con</b>, tre = tutti. Puoi sceglierne più di uno.</div>
       <div class="mates">${mates.slice().sort((a, b) => ((b[3] ? 1 : 0) - (a[3] ? 1 : 0)) || (b[2] - a[2])).map(x => {
@@ -3022,7 +3071,7 @@ function viewPlayer(sport, id, g, mq) {
         return `<button class="chip ${st}" data-act="pMate" data-k="${esc(p.id)}" data-v="${esc(x[0])}">${st === 'sx' ? 'Senza ' : st === 'cx' ? 'Con ' : ''}${esc(x[1])}${x[3] ? ` <span class="st">${esc(x[3])}</span>` : ''}</button>`;
       }).join('')}</div>` : ''}
       </div>` : ''}
-      ${mate || filt ? `<p class="note">Percentuali e grafico solo sulle partite filtrate (${gamesOf(sport, pf).length} partite).</p>` : ''}
+      ${mate || filt || minF ? `<p class="note">${minF ? 'Tolte le partite sotto ' + minF + ' minuti (finite presto, infortunio a metà gara, poco spazio). ' : ''}Percentuali e grafico solo sulle partite filtrate (${gamesOf(sport, pf).length} partite).</p>` : ''}
     </div>`;
   return header(p.n, `${sportCtx(sport, p)} · ${p.t} ${p.h ? 'vs' : '@'} ${p.o}`, '#/giocatori', `<a class="chip" style="display:flex;align-items:center;flex-shrink:0" href="#/p/${sport}/${esc(p.id)}/${esc(p.g)}">Tutti</a>`, 'slim') + `
     <div style="padding:0 16px"><div class="chips">${mkList(sport, p).map(([k, l]) => `<a class="chip ${k === m ? 'on' : ''}" style="display:flex;align-items:center" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${k}">${l}</a>`).join('')}</div></div></header>
@@ -3084,8 +3133,9 @@ function teammates(sport, p) {
   return (T || []).filter(x => x[0] !== p.id);
 }
 /** Partite filtrate: in casa/trasferta e con/senza un compagno ("-id" = senza, "+id" = con) */
-function filterRows(sport, p, filt, mates) {
+function filterRows(sport, p, filt, mates, minMin) {
   let rows = gamesOf(sport, p);
+  if (minMin) rows = rows.filter(r => Number(r[2]) >= minMin);
   if (filt === 'casa') rows = rows.filter(r => rowHome(sport, r) === true);
   if (filt === 'fuori') rows = rows.filter(r => rowHome(sport, r) === false);
   for (const mate of [].concat(mates || []).filter(Boolean)) {
@@ -3962,6 +4012,8 @@ function handle(act, el) {
     case 'dvpPos': S.dvpPos = el.value; break;
     case 'dvpMk': S.dvpMk = el.value; break;
     case 'fOpen': S.fOpen = !S.fOpen; break;
+    case 'pMin': S.pMin = (S.pMin || 0) === +v ? 0 : +v; break;
+    case 'mxOpen': S.mxOpen = !S.mxOpen; break;
     case 'pMateClear': {
       const cur = [].concat((S.pMate || {})[el.dataset.k] || []);
       S.pMate = Object.assign({}, S.pMate, { [el.dataset.k]: cur.filter(x => x !== v) }); break;

@@ -507,3 +507,13 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .kv .medn{display:block;font-size:11px;font-weight:500;color:var(--text2);font-family:var(--mono);margin-top:1px}
 
 .calg.few{opacity:.5}
+.lmv{font-size:11px;margin-left:6px;font-weight:700;white-space:nowrap}
+.lmv small{font-size:10px;font-weight:500;margin-left:2px;opacity:.85}
+.lmv.up{color:#6CB4FF}.lmv.dn{color:#FFA94D}
+.mxg{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:7px;font-weight:800;font-size:13px;line-height:1;font-family:var(--mono,monospace)}
+.mxA{background:var(--good);color:#0b1a10}.mxB{background:color-mix(in srgb,var(--good) 30%,transparent);color:var(--good)}
+.mxC{background:var(--line);color:var(--text)}.mxD{background:color-mix(in srgb,#FFA94D 28%,transparent);color:#FFA94D}
+.mxF{background:var(--bad2);color:#1a0b0b}
+.mxbtn{align-self:flex-start;margin-top:4px;gap:6px;display:inline-flex;align-items:center;height:32px}
+.mxpanel{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);padding-top:6px}
+.hstats .lmv{display:block;margin:2px 0 0;font-size:11px;line-height:1.1}
