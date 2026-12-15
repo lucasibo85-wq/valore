@@ -33,8 +33,8 @@ def snapshot(app, now):
         t_of = {g["id"]: g.get("t", "") for g in A.get("games" if sp != "soccer" else "matches", [])}
         for p in A.get("players", []):
             t = t_of.get(p.get("g"), "")
-            if not t or t[:16] <= t_now or not p.get("odds"):
-                continue  # gia' iniziata: resta l'ultima fotografia prima del via
+            if not t or t[:16] <= t_now or not p.get("odds") or p.get("unrel"):
+                continue  # gia' iniziata (resta l'ultima fotografia prima del via) o stima non affidabile
             rows = {}
             for m, row in p["odds"].items():
                 if not row or not row[1] or m not in (p.get("mk") or {}):

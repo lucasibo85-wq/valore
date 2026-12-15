@@ -1552,6 +1552,50 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
                          "rc": models.league_dispersion(ms, "hc", "ac") or joint["rc"],
                          "rk": models.league_dispersion(ms, "hk", "ak") or joint["rk"]}
     is_cup = lambda lg: lg.startswith(("uefa.", "afc.", "conmebol.", "caf.", "concacaf.", "fifa.")) or "cup" in lg or "coppa" in lg or "pokal" in lg or "copa" in lg or "coupe" in lg or lg in ("eng.fa",) or lg.endswith("_qual")
+    # --- campionato di ogni squadra (quello in cui ha giocato piu' partite nell'ultimo anno, coppe escluse).
+    # Chi nei nostri dati gioca solo coppe e' di una categoria non seguita: "<paese>.low" (es. Bradford -> eng.low)
+    since_y = iso(today - dt.timedelta(days=365))
+    lg_cnt = defaultdict(lambda: defaultdict(int))
+    cup_cc = defaultdict(set)
+    for m in soc_all:
+        if m["date"] < since_y:
+            continue
+        lg_ = m.get("league", "")
+        for t_ in (m["hid"], m["aid"]):
+            if is_cup(lg_):
+                cc_ = lg_.split(".")[0]
+                if cc_ in ("eng", "esp", "ita", "ger", "fra", "por", "ned", "sco", "bra", "arg", "usa", "mex"):
+                    cup_cc[t_].add(cc_)
+            else:
+                lg_cnt[t_][lg_] += 1
+    team_lg = {}
+    for t_ in set(lg_cnt) | set(cup_cc):
+        if lg_cnt.get(t_):
+            team_lg[t_] = max(lg_cnt[t_].items(), key=lambda x: x[1])[0]
+        else:
+            team_lg[t_] = (sorted(cup_cc[t_])[0] + ".low") if cup_cc[t_] else "unk"
+    lg_of = lambda t_: team_lg.get(t_, "unk")
+    j_avg = joint["g"] if joint["g"] else {"avg_h": 1.45, "avg_a": 1.15}
+
+    def in_lg(t_, kind="g"):
+        """Forza della squadra dentro il suo campionato (1 = media del campionato)."""
+        sm = (lg_models.get(lg_of(t_)) or {}).get(kind)
+        return (sm["att"].get(t_, 1.0), sm["def"].get(t_, 1.0)) if sm else (1.0, 1.0)
+    # scostamenti tra campionati dai risultati tra squadre di campionati diversi (coppe nazionali ed europee)
+    x_rows = []
+    for m in soc_all:
+        if m["date"] < since_y or m.get("hs") in (None, "") or m.get("as") in (None, ""):
+            continue
+        lh_, la_ = lg_of(m["hid"]), lg_of(m["aid"])
+        if lh_ == la_:
+            continue
+        ah, dh = in_lg(m["hid"])
+        aa, da = in_lg(m["aid"])
+        w_ = 0.5 ** ((today - dt.date.fromisoformat(m["date"][:10])).days / 365)
+        x_rows.append((lh_, la_, j_avg["avg_h"] * ah * da, j_avg["avg_a"] * aa * dh, float(m["hs"]), float(m["as"]), w_))
+    lg_off, lg_n = models.fit_league_offsets(x_rows)
+    app["soccer"]["lgoff"] = {k: [round(v, 3), round(lg_n.get(k, 0), 1)] for k, v in sorted(lg_off.items(), key=lambda x: -x[1])}
+    off_of = lambda lg_: lg_off.get(lg_, models.league_prior(lg_))
     # gol medi segnati da ogni squadra nelle ultime 10 partite (tutte le competizioni)
     goals_hist = defaultdict(list)
     for m in sorted(soc_all, key=lambda m: m["date"]):
@@ -1606,8 +1650,27 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
         hh = models.h2h_rows(soc_all, "soccer", h, a, pv.get("h2h"))
         if hh:
             mrow["hh"] = hh
-        LM = joint if is_cup(league) or league not in lg_models else lg_models[league]
-        gl = pair(LM["g"], h, a) or pair(joint["g"], h, a)
+        Lh, La = lg_of(h), lg_of(a)
+        cross = Lh != La
+        if not cross and Lh in lg_models:
+            LM = lg_models[Lh]  # anche in coppa: due squadre dello stesso campionato -> modello di quel campionato
+        else:
+            LM = joint if is_cup(league) or league not in lg_models else lg_models[league]
+        xd = 0.0
+        if cross:
+            # campionati diversi: forze dentro il proprio campionato + scostamento tra i due campionati
+            xd = off_of(Lh) - off_of(La)
+            ah, dh = in_lg(h)
+            aa, da = in_lg(a)
+            gl = (j_avg["avg_h"] * ah * da * math.exp(xd), j_avg["avg_a"] * aa * dh * math.exp(-xd))
+            low_ = [x for x in (Lh, La) if x.endswith(".low") or x == "unk"]
+            few_ = [x for x in (Lh, La) if lg_n.get(x, 0) < 15]
+            if low_ or few_:
+                # stima grezza: categoria non seguita (squadre di livelli diversi messe insieme) o pochi confronti
+                mrow["unrel"] = 1
+            mrow["xl"] = [Lh, La, round(xd, 2)]
+        else:
+            gl = pair(LM["g"], h, a) or pair(joint["g"], h, a)
         exp_goals = {}
         if gl:
             lh, la = gl
@@ -1615,6 +1678,8 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
             mrow.update({"lh": round(lh, 3), "la": round(la, 3)})
             mrow.update(models.match_probs(lh, la))
             cpair = pair(LM["c"], h, a) or pair(joint["c"], h, a)
+            if cpair and cross:
+                cpair = (cpair[0] * math.exp(0.5 * xd), cpair[1] * math.exp(-0.5 * xd))
             kpair = pair(LM["k"], h, a) or pair(joint["k"], h, a)
             corners = (sum(cpair), LM["rc"]) if cpair else None
             cards = None
@@ -1681,7 +1746,9 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
                         proj[m_] = (round(proj[m_][0] * f_, 4), proj[m_][1])
                 # coerenza con i gol attesi della squadra in questa partita (modello di squadra)
                 if tid in exp_goals and goals_avg.get(tid):
-                    kg = max(0.7, min(1.45, exp_goals[tid] / goals_avg[tid]))
+                    # tra campionati diversi i gol attesi della squadra cambiano molto (statistiche raccolte in una
+                    # categoria diversa): margine piu' ampio
+                    kg = max(0.5, min(2.0, exp_goals[tid] / goals_avg[tid])) if cross else max(0.7, min(1.45, exp_goals[tid] / goals_avg[tid]))
                     for m_, ex in (("g", 1.0), ("a", 1.0), ("ga", 1.0), ("goa", 0.9), ("shots", 0.5), ("sot", 0.6)):
                         if m_ in proj:
                             proj[m_] = (round(proj[m_][0] * kg ** ex, 4), proj[m_][1])
@@ -1693,6 +1760,7 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
                     "id": pid, "n": games[0]["name"], "t": tname(tid), "o": tname(oid), "g": ev["id"],
                     "lg": league, "h": 1 if side == "home" else 0, "pos": games[0].get("pos", ""), "oa": tabbr(oid),
                     "ps": round(p_start, 2), "m": round(exp_min), "lu": 1 if lineup else 0,
+                    **({"unrel": 1} if mrow.get("unrel") else {}),
                     "mk": {m: list(v) for m, v in proj.items()},
                     "of": {m: round(opp_f.get(oid, {}).get(m, 1.0), 3) for m in markets},
                     "rf": round(ref_f[ref]["card"], 3) if ref and ref in ref_f else None,

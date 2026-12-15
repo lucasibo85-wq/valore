@@ -411,6 +411,7 @@ async function load() {
     const r = await fetchData('results').catch(() => null);
     S.needCode = false; S.codeErr = '';
     S.data = a; S.results = r || { nba: {}, soccer: {} };
+    prepUnrel(a);
     settleBets();
     pruneFavs();
     startLive();
@@ -1322,6 +1323,27 @@ function viewGames() {
     ${S.sport === 'tennis' ? `<div class="chips"><button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button></div>${lgChips}` : ''}</div></header>
     <main>${staleBanner()}${body}${updatedLine()}</main>`;
 }
+/** Calcio, squadre di campionati diversi con stima grezza (categoria non seguita o pochi confronti tra i due
+    campionati): le quote del bookmaker restano solo da leggere, niente valore (EV) automatico su partita e giocatori. */
+function prepUnrel(a) {
+  const sc = (a && a.soccer) || {};
+  for (const m of sc.matches || []) if (m.unrel) {
+    if (m.odds) { m.oddsX = m.odds; delete m.odds; }
+    if (m.eo) { m.eoX = m.eo; delete m.eo; }
+  }
+  for (const p of sc.players || []) if (p.unrel && p.odds) { p.oddsX = p.odds; delete p.odds; }
+}
+const LG_LOW = { eng: 'categoria inferiore inglese', esp: 'categoria inferiore spagnola', ita: 'categoria inferiore italiana', ger: 'categoria inferiore tedesca', fra: 'categoria inferiore francese' };
+const lgNameX = lg => /\.low$/.test(lg) ? (LG_LOW[lg.split('.')[0]] || 'categoria inferiore') : lg === 'unk' ? 'campionato non seguito' : ((S.data.leagues || {})[lg] || lg);
+/** Avviso per le partite tra campionati diversi */
+function xlNote(m, compact) {
+  if (!m || !m.xl) return '';
+  const [lh, la, d] = m.xl;
+  const txt = `${esc(lgNameX(lh))} contro ${esc(lgNameX(la))}`;
+  if (m.unrel) return compact ? '<span class="badge warn">Modello non affidabile</span>'
+    : `<div class="warnbox"><span><b>Modello non affidabile.</b> Squadre di campionati diversi (${txt}): ${/\.low$|^unk$/.test(lh + ' ' + la) ? 'almeno una gioca in una categoria che l\'app non segue, quindi la sua forza è stimata in modo grezzo' : 'ci sono ancora pochi confronti diretti tra i due campionati'}. Probabilità solo indicative: valore (EV) nascosto e niente avvisi Telegram, anche per le prop dei giocatori.${m.oddsX ? ` Quote bookmaker: 1 ${(+m.oddsX[0]).toFixed(2)} · X ${(+m.oddsX[1]).toFixed(2)} · 2 ${(+m.oddsX[2]).toFixed(2)}.` : ''}</span></div>`;
+  return compact ? '' : `<p class="note">Campionati diversi (${txt}): la differenza di livello tra i due campionati vale ${d >= 0 ? '+' : '−'}${Math.abs(Math.round((Math.exp(Math.abs(d)) - 1) * 100))}% di gol attesi per ${d >= 0 ? 'la squadra di casa' : 'la squadra ospite'} (e altrettanto in meno per l'altra), stimata dai risultati tra squadre dei due campionati.</p>`;
+}
 function matchOdds(m) {
   const man = S.manual['soccer|match|' + m.id];
   if (man) return man;
@@ -1360,7 +1382,7 @@ function gameRow(o) {
   const live = L && L.st === 'in';
   return `<a class="grow ${live ? 'is-live' : ''} ${o.badge ? 'has-val' : ''}" href="${o.href}">
     <div class="gk">${live ? `<b class="lv">${esc(L.ten ? 'LIVE' : (L.clock || 'LIVE'))}</b><span>${L.ten ? esc(L.sc || '') : esc(L.hs) + '–' + esc(L.as)}</span>`
-      : `<b>${esc((fmtTime(o.t).match(/\d\d:\d\d$/) || [''])[0])}</b>${o.top ? `<span>${esc(o.top)}</span>` : ''}`}${o.badge ? `<span class="vb">${esc(o.badge)}</span>` : ''}</div>
+      : `<b>${esc((fmtTime(o.t).match(/\d\d:\d\d$/) || [''])[0])}</b>${o.top ? `<span>${esc(o.top)}</span>` : ''}`}${o.badge ? `<span class="vb">${esc(o.badge)}</span>` : ''}${o.warn ? `<span class="vb vw">⚠ ${esc(o.warn)}</span>` : ''}</div>
     <div class="gt">${o.teams.map((n, i) => `<div class="team">${teamBadge(n, (o.logos || [])[i])}<span class="tn"><span class="nm">${esc(n)}</span>${formDotsR((o.forms || [])[i])}</span></div>`).join('')}</div>
     <div class="go">${o.cells.map(c => { const val = c.q && isValue(c.p, c.q); return `<span class="oc ${val ? 'val' : ''}">${c.lab ? `<i>${c.lab}</i>` : ''}<b>${c.q ? c.q.toFixed(2) : pct(c.p)}${moveArrow(c.q, c.o)}</b><small>${c.q ? pct(c.p) : 'modello'}</small></span>`; }).join('')}</div>
 </a>`;
@@ -1621,7 +1643,7 @@ function matchRow(m, lgName) {
   const v = matchValue(m);
   return gameRow({ href: `#/partita/${esc(m.id)}`, t: m.t, id: m.id, top: lgName && lgName.length <= 14 ? lgName : (lgName || '').split(' ').map(w => w[0]).join('').slice(0, 4),
     teams: [m.h, m.a], forms: [m.fh, m.fa], logos: m.hi ? [teamLogo('soccer', m.hi), teamLogo('soccer', m.ai)] : [], cells: m.p1 == null ? [] : [['1', m.p1, o && o.o1, 0], ['X', m.px, o && o.ox, 1], ['2', m.p2, o && o.o2, 2]].map(([lab, p, q, i]) => ({ lab, p, q, o: m.oo && !S.manual['soccer|match|' + m.id] ? m.oo[i] : null })),
-    badge: v.best !== null && v.best > 0 ? sgn(v.best) : '' });
+    badge: v.best !== null && v.best > 0 ? sgn(v.best) : '', warn: m.unrel ? 'non affid.' : '' });
 }
 function matchCard(m, lgName) {
   const o = matchOdds(m);
@@ -1635,7 +1657,7 @@ function matchCard(m, lgName) {
         <span class="tiny model b">Modello ${pct(p)}</span></div>`;
     }).join('')}</div>`;
   return `<a class="card" href="#/partita/${esc(m.id)}">
-    <div class="row between small muted"><span>${lgName ? esc(lgName) : ''}${!liveTag(m.id) && m.live ? ' · <b style="color:var(--book)">IN CORSO</b>' : ''}</span>${liveTag(m.id)}${v.best !== null ? (v.best > 0 ? `<span class="badge val">VALORE ${sgn(v.best)}</span>` : '<span class="badge no">Nessun valore</span>') : ''}</div>
+    <div class="row between small muted"><span>${lgName ? esc(lgName) : ''}${!liveTag(m.id) && m.live ? ' · <b style="color:var(--book)">IN CORSO</b>' : ''}</span>${liveTag(m.id)}${xlNote(m, 1)}${v.best !== null ? (v.best > 0 ? `<span class="badge val">VALORE ${sgn(v.best)}</span>` : '<span class="badge no">Nessun valore</span>') : ''}</div>
     <div class="row" style="gap:12px">${kickBox(m.t, m.id)}<div class="teams" style="flex:1;min-width:0">
       <div class="team">${teamBadge(m.h)}<span class="nm">${esc(m.h)}</span></div><div class="team">${teamBadge(m.a)}<span class="nm">${esc(m.a)}</span></div></div>
       ${m.lh ? `<div class="mono small muted" style="text-align:right;line-height:1.9" title="Gol attesi">${m.lh.toFixed(2)}<br>${m.la.toFixed(2)}</div>` : ''}</div>
@@ -1700,7 +1722,7 @@ function viewMatch(id) {
       <div class="kv"><span>Angoli attesi</span><span class="model">${m.mk_c ? m.mk_c.toFixed(1) : '—'}</span></div>
       <div class="kv"><span>Cartellini attesi</span><span class="model">${m.mk_k ? m.mk_k.toFixed(1) : '—'}</span></div></div>`;
   return header(`${lgFlag(m.lg)} ${lg}`, fmtTime(m.t), '#/partite', '', 'slim') + `</header><main>
-    ${matchHero('soccer', m)}${liveCard('soccer', m)}<div class="card" style="gap:10px">${info}
+    ${matchHero('soccer', m)}${liveCard('soccer', m)}<div class="card" style="gap:10px">${xlNote(m)}${info}
       <p class="note">Scrivi la quota del tuo bookmaker accanto al mercato: l'app calcola il valore (EV). Il + aggiunge la giocata alla schedina.${m.odds && m.odds[3] ? ' Quote 1X2 automatiche: ' + esc(m.odds[3]) + '.' : ''}</p></div>
     ${list}
     ${h2hCard('soccer', m)}
@@ -3024,6 +3046,7 @@ function viewPlayer(sport, id, g, mq) {
   if (sport === 'soccer' && p.rf && (m === 'card' || m === 'fc')) factors.push(['Arbitro', (p.rf >= 1 ? '+' : '−') + Math.abs((p.rf - 1) * 100).toFixed(0) + '% cartellini']);
   factors.push([p.h ? 'In casa' : 'In trasferta', '']);
   if (p.st) factors.push(['Stato', p.st]);
+  if (p.unrel) factors.push(['⚠ Partita tra campionati diversi: modello non affidabile, valore (EV) nascosto', '']);
   // ---- scheda in alto: foto, numeri chiave, grafico a barre e percentuali
   const side0 = noUnder(sport, m) ? 'over' : (e.side || 'over');
   const win = S.pWin || 'l10', filt = S.pFilt || '';

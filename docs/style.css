@@ -517,3 +517,4 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .mxbtn{align-self:flex-start;margin-top:4px;gap:6px;display:inline-flex;align-items:center;height:32px}
 .mxpanel{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);padding-top:6px}
 .hstats .lmv{display:block;margin:2px 0 0;font-size:11px;line-height:1.1}
+.gk .vb.vw{background:color-mix(in srgb,#FFA94D 25%,transparent);color:#FFA94D}

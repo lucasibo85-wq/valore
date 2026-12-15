@@ -578,3 +578,56 @@ def team_form(matches, sport, tid, before, n=5):
         _FORM[key] = by
     rows = [r for d, r in _FORM[key].get(tid, []) if d < before][-n:]
     return "".join(rows)
+
+
+# ------------------------------------------------------------ calcio: forza dei campionati
+# Le forze delle squadre sono calcolate dentro ogni campionato (media = 1), quindi tra campionati diversi non sono
+# confrontabili. Ogni campionato ha uno scostamento o (scala logaritmica): in una partita tra squadre di campionati
+# diversi i gol attesi di casa si moltiplicano per exp(o_casa - o_ospite) e quelli ospiti per l'inverso.
+# Punto di partenza: livello del campionato (tabella); poi si corregge con i risultati veri tra squadre di campionati
+# diversi (coppe nazionali ed europee). ".low" = squadre di quel paese che giocano solo coppe nei nostri dati
+# (categorie inferiori non seguite: tutte insieme, quindi stima grezza).
+LEAGUE_PRIOR = {
+    "eng.1": 0.30, "esp.1": 0.26, "ita.1": 0.24, "ger.1": 0.24, "fra.1": 0.18, "por.1": 0.10, "ned.1": 0.08,
+    "bel.1": 0.03, "tur.1": 0.00, "eng.2": 0.03, "ita.2": -0.06, "sco.1": -0.04, "rus.1": 0.00, "sui.1": -0.03,
+    "aut.1": -0.03, "den.1": -0.04, "gre.1": -0.04, "nor.1": -0.06, "swe.1": -0.06, "bra.1": 0.08, "arg.1": 0.02,
+    "mex.1": 0.00, "usa.1": -0.02, "ksa.1": -0.04, "jpn.1": -0.05, "kor.1": -0.07, "bra.2": -0.12, "col.1": -0.08,
+    "chi.1": -0.10, "aus.1": -0.12, "chn.1": -0.15, "fin.1": -0.22, "irl.1": -0.22, "uae.1": -0.18, "qat.1": -0.18,
+    "rsa.1": -0.18, "ind.1": -0.30,
+    "eng.low": -0.22, "esp.low": -0.15, "ita.low": -0.28, "ger.low": -0.05, "fra.low": -0.15,
+}
+LEAGUE_PRIOR_DEFAULT = -0.10
+LEAGUE_PRIOR_LOW = -0.20
+LEAGUE_SIGMA = 0.12
+
+
+def league_prior(lg):
+    if lg in LEAGUE_PRIOR:
+        return LEAGUE_PRIOR[lg]
+    return LEAGUE_PRIOR_LOW if lg.endswith(".low") or lg == "unk" else LEAGUE_PRIOR_DEFAULT
+
+
+def fit_league_offsets(rows, sweeps=25):
+    """rows: (campionato casa, campionato ospite, gol attesi casa, gol attesi ospiti, gol casa, gol ospiti, peso),
+    gol attesi senza scostamento. Poisson con il livello del campionato come punto di partenza (prior normale,
+    deviazione LEAGUE_SIGMA): pochi risultati = resta vicino alla tabella. Ritorna ({campionato: o}, {campionato: n})."""
+    by_lg = defaultdict(list)
+    n = defaultdict(float)
+    for r in rows:
+        by_lg[r[0]].append(r)
+        by_lg[r[1]].append(r)
+        n[r[0]] += r[6]
+        n[r[1]] += r[6]
+    off = {lg: league_prior(lg) for lg in by_lg}
+    inv = 1.0 / LEAGUE_SIGMA ** 2
+    for _ in range(sweeps):
+        for lg, rs in by_lg.items():
+            g = h = 0.0
+            for lh, la, mh, ma, hs, as_, w in rs:
+                d = off[lh] - off[la]
+                eh, ea = mh * math.exp(d), ma * math.exp(-d)
+                sgn = 1.0 if lg == lh else -1.0
+                g += w * sgn * (hs - eh - as_ + ea)
+                h += w * (eh + ea)
+            off[lg] += (g - (off[lg] - league_prior(lg)) * inv) / (h + inv)
+    return off, dict(n)

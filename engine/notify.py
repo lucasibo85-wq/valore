@@ -56,6 +56,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
     # calcio 1X2
     for m in app.get("soccer", {}).get("matches", []):
         od = m.get("odds")
+        if m.get("unrel"):
+            continue  # squadre di campionati diversi con stima grezza: niente valore
         if not od or not (t0 < m["t"][:16] <= t1) or m.get("p1") is None or not all(od[:3]):
             continue
         inv = [1 / od[i] for i in range(3)]
@@ -74,7 +76,7 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):
             t = t_of.get(p_["g"], "")
-            if not (t0 < t[:16] <= t1) or (p_.get("st") or "").lower().startswith(("out", "doubt", "assente")):
+            if p_.get("unrel") or not (t0 < t[:16] <= t1) or (p_.get("st") or "").lower().startswith(("out", "doubt", "assente")):
                 continue
             for mk, row in (p_.get("odds") or {}).items():
                 if mk in SKIP or mk not in p_.get("mk", {}) or not row or not row[1]:
