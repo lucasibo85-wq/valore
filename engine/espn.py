@@ -262,6 +262,21 @@ def parse_injuries(summ):
     return out
 
 
+def parse_injury_teams(summ):
+    """{player_id: id squadra} dal referto infortuni: ESPN elenca ogni infortunato sotto la squadra di ADESSO,
+    quindi dice dove sta chi e' stato scambiato mentre era fermo (nei tabellini compare ancora la squadra vecchia)."""
+    out = {}
+    for team in (summ or {}).get("injuries", []) or []:
+        tid = str((team.get("team") or {}).get("id", ""))
+        if not tid:
+            continue
+        for inj in team.get("injuries", []) or []:
+            pid = str((inj.get("athlete") or {}).get("id", ""))
+            if pid:
+                out[pid] = tid
+    return out
+
+
 # ---------------------------------------------------------------- Calcio
 SOCCER_FIELDS = {
     "shots": ("totalShots", "SH"),

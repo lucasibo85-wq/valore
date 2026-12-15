@@ -5,6 +5,7 @@ Il titolare "Rientro Prova" (36 minuti) della squadra 1 ha saltato le ultime 5 p
   A) c'e' una sua linea del bookmaker per stasera -> conta come rientro: ~72% dei minuti (26), nota nella scheda,
      e i compagni hanno meno minuti che nel caso B;
   B) nessuna sua linea -> resta fuori (non compare tra i giocatori, compare tra gli assenti), compagni con piu' minuti.
+  D) scambiato mentre era infortunato: la squadra nuova arriva dal referto infortuni ESPN.
   C) caso "Tobias Harris": infortunato dall'estate, nuovo in squadra, appena rientrato -> minuti limitati.
 Piu' i casi base della rampa (rientro dopo 3 partite, dopo 1 e 2 partite giocate, nessuna assenza).
 """
@@ -65,7 +66,18 @@ def make_logs_estate():
     return logs
 
 
-def run_case(with_line, logs=None):
+def make_logs_scambio():
+    """Infortunato scambiato mentre era fermo: giocava 36 minuti nella squadra 3, e' fermo da 12 giorni e nel
+    frattempo e' passato alla squadra 1, con cui non ha ancora giocato. Nei tabellini risulta ancora della squadra 3;
+    il referto infortuni ESPN di stasera (squadra 1 contro 2) lo mette sotto la squadra 1."""
+    cut = (TODAY - dt.timedelta(days=12)).isoformat()
+    logs = [r for r in make_logs() if r["pid"] != X_PID]
+    for r in [r for r in logs if r["pid"] == "300" and r["date"] <= cut]:
+        logs.append(dict(r, pid=X_PID, name="Rientro Prova"))
+    return logs
+
+
+def run_case(with_line, logs=None, previews=None):
     logs = logs or make_logs()
     teams = {"nba": {t: {"abbr": "T" + t, "name": "Squadra " + t} for t in "1234"}}
     ev = {"id": "evX", "date": TODAY.isoformat() + "T01:00Z", "home": {"id": "1", "name": "Squadra 1"},
@@ -76,7 +88,7 @@ def run_case(with_line, logs=None):
         odds_cache["nba"]["evX"] = [["Rientro Prova", "pts", 14.5, 1.9, 1.9, "bet365", 0.5, 2, 1.9, 1.9, 1.9, 1.9]]
     app = {"nba": {"games": [], "players": []}}
     hist = {"nba": {}}
-    run.build_nba(app, logs, upcoming, {}, teams, TODAY, odds_cache, hist, {}, [], {})
+    run.build_nba(app, logs, upcoming, previews or {}, teams, TODAY, odds_cache, hist, {}, [], {})
     return app
 
 
@@ -115,6 +127,22 @@ def main():
     xe = {p["id"]: p for p in e["nba"]["players"]}.get(X_PID, {})
     check(xe and abs(xe.get("m0", 0) - 32 * 0.82) < 0.6, "scheda: rientrato dall'estate con minuti limitati (%.1f invece di ~30)" % xe.get("m0", 0))
     check(any("Rientrato" in n for n in xe.get("adj", [])), "scheda: nota di rientro")
+
+    # scambiato mentre era infortunato: la squadra giusta arriva dal referto infortuni ESPN
+    from engine import espn
+    summ = {"injuries": [{"team": {"id": "24", "abbreviation": "SA"}, "injuries": [{"athlete": {"id": "123"}, "status": "Out"}]}]}
+    check(espn.parse_injury_teams(summ) == {"123": "24"}, "referto ESPN: squadra attuale letta dal formato vero")
+    sc = make_logs_scambio()
+    s1 = run_case(True, sc, {"evX": {"inj": {X_PID: "Day-To-Day"}, "injt": {X_PID: "1"}}})
+    xs = {p["id"]: p for p in s1["nba"]["players"]}.get(X_PID, {})
+    check(xs.get("t") == "T1", "scambiato, rientra con una sua linea: e' nella squadra nuova (%s)" % xs.get("t"))
+    check(xs and abs(xs.get("m0", 0) - 36 * 0.72) < 0.6, "scambiato: minuti da rientro ~72%% (%.1f)" % xs.get("m0", 0))
+    s2 = run_case(False, sc, {"evX": {"inj": {X_PID: "Out"}, "injt": {X_PID: "1"}}})
+    check(X_PID not in {p["id"] for p in s2["nba"]["players"]}, "scambiato e Out: non gioca")
+    check(any("Rientro Prova" in n for p in s2["nba"]["players"] if p["t"] == "T1" for n in p.get("adj", [])),
+          "scambiato e Out: compare tra gli assenti della squadra nuova")
+    s0 = run_case(True, sc, {"evX": {"inj": {X_PID: "Day-To-Day"}}})
+    check(X_PID not in {p["id"] for p in s0["nba"]["players"]}, "controllo: senza la squadra dal referto resterebbe fuori")
 
     a = run_case(True)
     b = run_case(False)

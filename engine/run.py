@@ -383,6 +383,7 @@ def main():
             if summ:
                 previews[ev["id"]] = {
                     "inj": espn.parse_injuries(summ),
+                    "injt": espn.parse_injury_teams(summ),
                     "lineup": espn.parse_lineup(summ) if sport == "soccer" else set(),
                     "ref": espn.parse_referee(summ) if sport == "soccer" else "",
                     "probables": (props.probables(summ) or ev.get("probables") or {}) if sport == "mlb" else {},
@@ -1114,8 +1115,19 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
     for pid in by_player:
         by_player[pid].sort(key=lambda r: r["date"], reverse=True)
     current = defaultdict(list)
-    for pid, games in by_player.items():
-        current[games[0]["team"]].append(pid)
+    team_of = {pid: games[0]["team"] for pid, games in by_player.items()}
+    # infortunati scambiati mentre erano fermi: nei tabellini hanno ancora la squadra vecchia, il referto infortuni
+    # ESPN li mette sotto quella nuova -> li sposto (cosi' contano come assenti / rientri nella squadra giusta)
+    moved = {}
+    for sport_, _, _, ev_ in upcoming:
+        if sport_ != bsp:
+            continue
+        for pid, tid_ in (previews.get(ev_["id"], {}).get("injt") or {}).items():
+            if pid in team_of and tid_ and team_of[pid] != tid_ and tid_ in tg_set:
+                moved[pid] = (team_of[pid], tid_)
+                team_of[pid] = tid_
+    for pid, t_ in team_of.items():
+        current[t_].append(pid)
     # medie di squadra (ultime 15): statistiche fatte e punti subiti
     team_avg = {}
     for t, gl in team_games.items():
