@@ -1583,6 +1583,7 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
         return (sm["att"].get(t_, 1.0), sm["def"].get(t_, 1.0)) if sm else (1.0, 1.0)
     # scostamenti tra campionati dai risultati tra squadre di campionati diversi (coppe nazionali ed europee)
     x_rows = []
+    x_dated = []
     for m in soc_all:
         if m["date"] < since_y or m.get("hs") in (None, "") or m.get("as") in (None, ""):
             continue
@@ -1593,7 +1594,16 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
         aa, da = in_lg(m["aid"])
         w_ = 0.5 ** ((today - dt.date.fromisoformat(m["date"][:10])).days / 365)
         x_rows.append((lh_, la_, j_avg["avg_h"] * ah * da, j_avg["avg_a"] * aa * dh, float(m["hs"]), float(m["as"]), w_))
-    lg_off, lg_n = models.fit_league_offsets(x_rows)
+        x_dated.append((m["date"][:10], x_rows[-1]))
+    # prova su partite "non viste": coefficienti calcolati fino a ~6 mesi fa, verificati sulle partite dopo.
+    # Sceglie anche come dividere la differenza di livello tra le due squadre (meta' e meta' o soprattutto sui gol
+    # della sfavorita): vince il modo che prevede meglio i gol delle partite non viste, se sono almeno 60
+    ho = models.league_holdout(x_dated, iso(today - dt.timedelta(days=180)))
+    x_share = ho["v"][ho["best"]]["share"] if ho and ho["n_test"] >= 60 else 0.5
+    if ho:
+        ho["used"] = x_share
+        app["soccer"]["xcheck"] = ho
+    lg_off, lg_n = models.fit_league_offsets(x_rows, share=x_share)
     app["soccer"]["lgoff"] = {k: [round(v, 3), round(lg_n.get(k, 0), 1)] for k, v in sorted(lg_off.items(), key=lambda x: -x[1])}
     off_of = lambda lg_: lg_off.get(lg_, models.league_prior(lg_))
     # gol medi segnati da ogni squadra nelle ultime 10 partite (tutte le competizioni)
@@ -1662,7 +1672,7 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
             xd = off_of(Lh) - off_of(La)
             ah, dh = in_lg(h)
             aa, da = in_lg(a)
-            gl = (j_avg["avg_h"] * ah * da * math.exp(xd), j_avg["avg_a"] * aa * dh * math.exp(-xd))
+            gl = models.apply_offset(j_avg["avg_h"] * ah * da, j_avg["avg_a"] * aa * dh, xd, x_share)
             low_ = [x for x in (Lh, La) if x.endswith(".low") or x == "unk"]
             few_ = [x for x in (Lh, La) if lg_n.get(x, 0) < 15]
             if low_ or few_:

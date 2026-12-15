@@ -8,7 +8,9 @@ Controlli:
   - City-Bradford in FA Cup: City nettamente favorito (prima il modello unico lo dava al 38%), partita segnata
     "non affidabile" e senza avvisi Telegram nonostante la quota con valore apparente;
   - FA Cup tra due squadre di Premier: modello della Premier, nessun avviso;
-  - Champions tra inglesi e spagnole (molti confronti): correzione applicata, partita affidabile.
+  - Champions tra inglesi e spagnole (molti confronti): correzione applicata, partita affidabile;
+  - prova su partite non viste: se i gol veri hanno la differenza di livello soprattutto sulla sfavorita, il
+    controllo se ne accorge e sceglie quella divisione (totali piu' vicini al reale).
 """
 import datetime as dt
 import os
@@ -110,6 +112,27 @@ def main():
     check("xl" not in ce and not ce.get("unrel"), "FA Cup tra due squadre di Premier: modello della Premier, nessun avviso")
     ch = M["ev2"]
     check(ch.get("xl") and not ch.get("unrel"), "Champions inglese-spagnola con molti confronti: correzione applicata, affidabile")
+    # prova su partite non viste: dati costruiti con la differenza di livello quasi tutta sui gol della sfavorita
+    rnd = random.Random(3)
+    rows = []
+    for i in range(400):
+        d0 = (TODAY - dt.timedelta(days=360 - i * 0.9)).isoformat()
+        lh, la = ("A", "B") if i % 2 else ("B", "A")
+        d = 0.35 if lh == "A" else -0.35
+        eh, ea = models.apply_offset(1.45, 1.15, d, 0.8)
+        rows.append((d0, (lh, la, 1.45, 1.15, poisson(rnd, eh), poisson(rnd, ea), 1.0)))
+    saved = dict(models.LEAGUE_PRIOR)
+    models.LEAGUE_PRIOR.update({"A": 0.3, "B": -0.3})
+    try:
+        ho = models.league_holdout(rows, (TODAY - dt.timedelta(days=180)).isoformat())
+    finally:
+        models.LEAGUE_PRIOR.clear()
+        models.LEAGUE_PRIOR.update(saved)
+    check(ho and ho["n_test"] >= 150 and ho["n_train"] >= 150, "prova divisa nel tempo (%d vecchie, %d recenti)" % (ho["n_train"], ho["n_test"]))
+    err = lambda k: abs(ho["v"][k]["tot"][0] - ho["v"][k]["tot"][1])
+    check(ho["best"] != "s50", "totali gonfiati con la divisione meta'-meta': scelta la divisione %s" % ho["best"])
+    check(err(ho["best"]) < err("s50"), "gol totali piu' vicini al reale (%.2f contro %.2f di scarto)" % (err(ho["best"]), err("s50")))
+    check(ho["v"]["s50"]["ll"] > ho["v"]["none"]["ll"], "la correzione per campionato batte nessuna correzione sulle partite non viste")
     print("Tutto a posto.")
 
 

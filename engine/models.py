@@ -607,7 +607,19 @@ def league_prior(lg):
     return LEAGUE_PRIOR_LOW if lg.endswith(".low") or lg == "unk" else LEAGUE_PRIOR_DEFAULT
 
 
-def fit_league_offsets(rows, sweeps=25):
+def _ks(d, share):
+    """Come si divide la differenza di livello tra le due squadre: share = quota applicata ai gol della sfavorita
+    (0.5 = meta' e meta'; 0.75 = soprattutto la sfavorita segna meno, la favorita segna poco di piu').
+    La distanza tra le due squadre (rapporto dei gol attesi) e' sempre exp(2d)."""
+    return (2 * (1 - share), 2 * share) if d >= 0 else (2 * share, 2 * (1 - share))
+
+
+def apply_offset(mh, ma, d, share=0.5):
+    kh, ka = _ks(d, share)
+    return mh * math.exp(kh * d), ma * math.exp(-ka * d)
+
+
+def fit_league_offsets(rows, sweeps=25, share=0.5):
     """rows: (campionato casa, campionato ospite, gol attesi casa, gol attesi ospiti, gol casa, gol ospiti, peso),
     gol attesi senza scostamento. Poisson con il livello del campionato come punto di partenza (prior normale,
     deviazione LEAGUE_SIGMA): pochi risultati = resta vicino alla tabella. Ritorna ({campionato: o}, {campionato: n})."""
@@ -625,9 +637,50 @@ def fit_league_offsets(rows, sweeps=25):
             g = h = 0.0
             for lh, la, mh, ma, hs, as_, w in rs:
                 d = off[lh] - off[la]
-                eh, ea = mh * math.exp(d), ma * math.exp(-d)
+                kh, ka = _ks(d, share)
+                eh, ea = mh * math.exp(kh * d), ma * math.exp(-ka * d)
                 sgn = 1.0 if lg == lh else -1.0
-                g += w * sgn * (hs - eh - as_ + ea)
-                h += w * (eh + ea)
+                g += w * sgn * (kh * (hs - eh) - ka * (as_ - ea))
+                h += w * (kh * kh * eh + ka * ka * ea)
             off[lg] += (g - (off[lg] - league_prior(lg)) * inv) / (h + inv)
     return off, dict(n)
+
+
+SHARES = (0.5, 0.65, 0.8)
+
+
+def league_holdout(rows_dated, cut, shares=SHARES):
+    """Prova "su partite non viste": coefficienti dei campionati calcolati solo sulle partite di coppa tra
+    campionati diversi giocate prima di `cut`, verificati su quelle dopo. Per ogni modo di dividere la differenza
+    di livello (share) e senza correzione: gol totali, Over 2.5, vittoria della favorita, gol della sfavorita
+    (previsti -> reali) e log-verosimiglianza dei gol (piu' alta = meglio). rows_dated: [(data, riga)]."""
+    train = [r for d, r in rows_dated if d < cut]
+    test = [r for d, r in rows_dated if d >= cut]
+    if len(train) < 30 or len(test) < 10:
+        return None
+    out = {"cut": cut, "n_train": len(train), "n_test": len(test), "v": {}}
+    for name, sh in [("none", None)] + [("s%d" % round(x * 100), x) for x in shares]:
+        off = fit_league_offsets(train, share=sh)[0] if sh is not None else {}
+        acc = defaultdict(float)
+        for lh, la, mh, ma, hs, as_, w in test:
+            d = (off.get(lh, league_prior(lh)) - off.get(la, league_prior(la))) if sh is not None else 0.0
+            eh, ea = apply_offset(mh, ma, d, sh or 0.5) if sh is not None else (mh, ma)
+            pr = match_probs(eh, ea)
+            fav_home = eh >= ea
+            acc["n"] += 1
+            acc["tp"] += eh + ea
+            acc["tr"] += hs + as_
+            acc["op"] += pr["o25"]
+            acc["or"] += 1 if hs + as_ >= 3 else 0
+            acc["fp"] += pr["p1"] if fav_home else pr["p2"]
+            acc["fr"] += 1 if (hs > as_ if fav_home else as_ > hs) else 0
+            acc["up"] += ea if fav_home else eh
+            acc["ur"] += as_ if fav_home else hs
+            acc["ll"] += (hs * math.log(max(eh, 1e-9)) - eh - math.lgamma(hs + 1)) + (as_ * math.log(max(ea, 1e-9)) - ea - math.lgamma(as_ + 1))
+        n = acc["n"]
+        out["v"][name] = {"share": sh, "n": int(n), "tot": [round(acc["tp"] / n, 2), round(acc["tr"] / n, 2)],
+                          "o25": [round(acc["op"] / n, 3), round(acc["or"] / n, 3)], "fav": [round(acc["fp"] / n, 3), round(acc["fr"] / n, 3)],
+                          "dog": [round(acc["up"] / n, 2), round(acc["ur"] / n, 2)], "ll": round(acc["ll"] / n, 4)}
+    best = max((k for k in out["v"] if k != "none"), key=lambda k: out["v"][k]["ll"])
+    out["best"] = best
+    return out
