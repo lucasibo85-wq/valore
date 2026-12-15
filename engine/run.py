@@ -1007,11 +1007,14 @@ AVAIL = (("out", 0.0), ("doubtful", 0.25), ("questionable", 0.5), ("day-to-day",
 RAMP = {0: 0.72, 1: 0.82, 2: 0.9}  # minuti dopo un infortunio: quota dei minuti di prima, per partite gia' giocate dal rientro
 
 
-def return_ramp(games, tg, missed_now, today):
+def return_ramp(games, tg, missed_now, today, season_start=None):
     """Rientro da un'assenza di almeno 3 partite di squadra: nelle prime partite gli allenatori limitano i minuti.
     Ritorna (minuti attesi, nota) oppure None se il giocatore non sta rientrando.
     games: partite del giocatore dalla piu' recente; tg: partite della squadra [(gid, data)] in ordine;
-    missed_now: partite di squadra saltate subito prima di oggi."""
+    missed_now: partite di squadra saltate subito prima di oggi.
+    Caso inizio stagione: chi salta le prime partite della stagione (infortunato dall'estate) e poi rientra e' un
+    rientro anche se nel frattempo ha cambiato squadra: le partite saltate sono quelle della squadra di adesso
+    dall'inizio della stagione al suo esordio."""
     def dmean(rows):
         mins = [float(r["min"]) for r in rows[:10]]
         return models.wmean(mins, models.decay_weights(len(mins), 4)) if mins else 0.0
@@ -1023,9 +1026,13 @@ def return_ramp(games, tg, missed_now, today):
         return base * RAMP[0], "Rientra dopo %d partite saltate: minuti limitati (%.0f invece di %.0f)" % (missed_now, base * RAMP[0], base)
     for i in range(min(2, len(games) - 1)):
         a, b = games[i + 1]["date"], games[i]["date"]
-        if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 120 or games[i + 1].get("team") != games[i].get("team"):
-            break  # pausa estiva o cambio di squadra, non un infortunio
-        gap = sum(1 for d in dates if a < d < b)
+        if season_start and a < season_start <= b:
+            # prima partita della stagione: contano le partite della squadra di adesso giocate senza di lui
+            gap = sum(1 for d in dates if season_start <= d < b)
+        elif (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > 120 or games[i + 1].get("team") != games[i].get("team"):
+            break  # pausa estiva senza partite saltate o cambio di squadra a stagione in corso: non un infortunio
+        else:
+            gap = sum(1 for d in dates if a < d < b)
         if gap >= 3:
             n = i + 1  # partite gia' giocate dal rientro
             base = dmean(games[i + 1:])
@@ -1235,9 +1242,12 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
             missing = []  # giocatori di rotazione assenti
             for pid in current.get(tid, []):
                 games = by_player[pid]
-                if this_season and len(this_season) >= 2 and games[0]["date"] < season_start:
+                # non ha ancora giocato in questa stagione: fuori, a meno che il bookmaker abbia una sua linea per
+                # stasera (rientro da un infortunio estivo: lo prende la regola dei rientri qui sotto)
+                has_line = name_key(games[0]["name"]) in props
+                if this_season and len(this_season) >= 2 and games[0]["date"] < season_start and not has_line:
                     continue
-                if games[0]["date"] < iso(today - dt.timedelta(days=200)):
+                if games[0]["date"] < iso(today - dt.timedelta(days=200)) and not has_line:
                     continue
                 status = inj.get(pid, "")
                 last10 = games[:10]
@@ -1248,12 +1258,12 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 av = availability(status)
                 ramp_note = None
                 if av > 0 and len(after) < 4:
-                    rr_ = return_ramp(games, tg, len(after), today)
+                    rr_ = return_ramp(games, tg, len(after), today, season_start)
                     if rr_:
                         exp_min, ramp_note = rr_
                 # assente da 4+ partite ma non piu' nel referto: se il bookmaker ha pubblicato una sua linea per
                 # questa partita quasi certamente gioca -> rientro con minuti limitati; senza linee resta fuori
-                long_ret = av > 0 and len(after) >= 4 and name_key(games[0]["name"]) in props
+                long_ret = av > 0 and len(after) >= 4 and has_line
                 if long_ret:
                     base_ = exp_min
                     exp_min = base_ * RAMP[0]

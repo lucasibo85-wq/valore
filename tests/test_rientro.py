@@ -5,6 +5,7 @@ Il titolare "Rientro Prova" (36 minuti) della squadra 1 ha saltato le ultime 5 p
   A) c'e' una sua linea del bookmaker per stasera -> conta come rientro: ~72% dei minuti (26), nota nella scheda,
      e i compagni hanno meno minuti che nel caso B;
   B) nessuna sua linea -> resta fuori (non compare tra i giocatori, compare tra gli assenti), compagni con piu' minuti.
+  C) caso "Tobias Harris": infortunato dall'estate, nuovo in squadra, appena rientrato -> minuti limitati.
 Piu' i casi base della rampa (rientro dopo 3 partite, dopo 1 e 2 partite giocate, nessuna assenza).
 """
 import datetime as dt
@@ -49,8 +50,23 @@ def make_logs():
     return logs
 
 
-def run_case(with_line):
-    logs = make_logs()
+def make_logs_estate():
+    """Caso "Tobias Harris": infortunato dall'estate, nuovo in squadra. L'anno scorso giocava 32 minuti con la
+    squadra 3; in questa stagione la squadra 1 ha giocato senza di lui fino all'ultima partita, in cui ha esordito
+    con 22 minuti."""
+    logs = [r for r in make_logs() if r["pid"] != X_PID]
+    last_t1 = max(r["date"] for r in logs if r["team"] == "1")
+    for k in range(10):
+        d = (dt.date(2026, 4, 1) + dt.timedelta(days=2 * k)).isoformat()
+        logs.append({"gid": "8%03d" % k, "date": d, "team": "3", "opp": "4", "home": 1, "pid": X_PID, "name": "Rientro Prova",
+                     "pos": "F", "starter": 1, "min": 32, "pts": 16, "reb": 6, "ast": 3, "stl": 1, "blk": 0, "fg3m": 1, "tov": 1})
+    g1 = next(r for r in logs if r["team"] == "1" and r["date"] == last_t1)
+    logs.append(dict(g1, pid=X_PID, name="Rientro Prova", pos="F", starter=1, min=22, pts=10, reb=4, ast=2, fg3m=1))
+    return logs
+
+
+def run_case(with_line, logs=None):
+    logs = logs or make_logs()
     teams = {"nba": {t: {"abbr": "T" + t, "name": "Squadra " + t} for t in "1234"}}
     ev = {"id": "evX", "date": TODAY.isoformat() + "T01:00Z", "home": {"id": "1", "name": "Squadra 1"},
           "away": {"id": "2", "name": "Squadra 2"}, "odds": None}
@@ -85,6 +101,20 @@ def main():
     r = run.return_ramp(G(list(range(10)) + [13, 14], [36] * 10 + [24, 26]), tg, 0, dt.date(2026, 11, 30))
     check(r and abs(r[0] - 36 * 0.9) < 0.1, "2 partite dopo, ancora a 24-26 minuti: 90%% (%.1f)" % (r[0] if r else -1))
     check(run.return_ramp(G(range(12), [36] * 12), tg, 0, dt.date(2026, 11, 25)) is None, "nessuna assenza: nessuna rampa")
+
+    # inizio stagione: assente dalle prime partite (infortunio estivo) e nel frattempo cambiato squadra
+    SS = "2026-10-01"
+    tg2 = [(str(i), (dt.date(2026, 10, 21) + dt.timedelta(days=2 * i)).isoformat()) for i in range(12)]
+    old_ = [{"date": (dt.date(2026, 4, 1) + dt.timedelta(days=2 * i)).isoformat(), "min": 32, "team": "9"} for i in range(10)][::-1]
+    deb = [{"date": tg2[8][1], "min": 22, "team": "1"}]
+    r = run.return_ramp(deb + old_, tg2, 0, dt.date(2026, 11, 8), SS)
+    check(r and abs(r[0] - 32 * 0.82) < 0.1, "estate + nuova squadra, esordio dopo 8 partite: 82%% dei minuti di prima (%.1f)" % (r[0] if r else -1))
+    deb0 = [{"date": tg2[0][1], "min": 30, "team": "1"}]
+    check(run.return_ramp(deb0 + old_, tg2[:1], 0, dt.date(2026, 10, 22), SS) is None, "esordio alla prima di stagione: nessuna rampa")
+    e = run_case(False, make_logs_estate())
+    xe = {p["id"]: p for p in e["nba"]["players"]}.get(X_PID, {})
+    check(xe and abs(xe.get("m0", 0) - 32 * 0.82) < 0.6, "scheda: rientrato dall'estate con minuti limitati (%.1f invece di ~30)" % xe.get("m0", 0))
+    check(any("Rientrato" in n for n in xe.get("adj", [])), "scheda: nota di rientro")
 
     a = run_case(True)
     b = run_case(False)
