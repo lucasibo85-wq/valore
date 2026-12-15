@@ -589,12 +589,12 @@ def team_form(matches, sport, tid, before, n=5):
 # (categorie inferiori non seguite: tutte insieme, quindi stima grezza).
 LEAGUE_PRIOR = {
     "eng.1": 0.30, "esp.1": 0.26, "ita.1": 0.24, "ger.1": 0.24, "fra.1": 0.18, "por.1": 0.10, "ned.1": 0.08,
-    "bel.1": 0.03, "tur.1": 0.00, "eng.2": 0.03, "ita.2": -0.06, "sco.1": -0.04, "rus.1": 0.00, "sui.1": -0.03,
+    "bel.1": 0.03, "tur.1": 0.00, "eng.2": 0.03, "eng.3": -0.17, "esp.2": -0.10, "ita.2": -0.06, "sco.1": -0.04, "rus.1": 0.00, "sui.1": -0.03,
     "aut.1": -0.03, "den.1": -0.04, "gre.1": -0.04, "nor.1": -0.06, "swe.1": -0.06, "bra.1": 0.08, "arg.1": 0.02,
     "mex.1": 0.00, "usa.1": -0.02, "ksa.1": -0.04, "jpn.1": -0.05, "kor.1": -0.07, "bra.2": -0.12, "col.1": -0.08,
     "chi.1": -0.10, "aus.1": -0.12, "chn.1": -0.15, "fin.1": -0.22, "irl.1": -0.22, "uae.1": -0.18, "qat.1": -0.18,
     "rsa.1": -0.18, "ind.1": -0.30,
-    "eng.low": -0.22, "esp.low": -0.15, "ita.low": -0.28, "ger.low": -0.05, "fra.low": -0.15,
+    "eng.low": -0.30, "esp.low": -0.28, "ita.low": -0.28, "ger.low": -0.05, "fra.low": -0.15,
 }
 LEAGUE_PRIOR_DEFAULT = -0.10
 LEAGUE_PRIOR_LOW = -0.20

@@ -467,7 +467,8 @@ function evaluateRaw(sport, p, m) {
     const cand = { side, ev: e, odds: o, p: pp, ok };
     if (res.ev === null || rank(cand) > rank(res) || (rank(cand) === rank(res) && e > res.ev)) Object.assign(res, cand);
   }
-  res.risky = res.ev !== null && res.ev > 0 && !res.ok;
+  if (p.unrel && res.ev !== null) { res.ok = false; res.unrel = true; } // calcio tra campionati diversi: mai valore
+  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel;
   res.pFin = res.odds ? pAdj(res.p, res.odds) : null;
   if (!cands.length) Object.assign(res, { side: 'over', p: pr.over });
   return res;
@@ -1354,6 +1355,7 @@ function matchOdds(m) {
   return null;
 }
 function matchValue(m) {
+  if (m.unrel) return { best: null, side: null }; // stima non affidabile: nessun valore, nemmeno con quote scritte a mano
   if (m.mk) {
     const od = tmOdds(m);
     const out = { best: null, side: null };
@@ -1696,6 +1698,15 @@ function viewMatch(id) {
   const rowHtml = ([k, g, label, p]) => {
     const q = odds[k];
     const e = q ? ev(p, q) : null;
+    if (m.unrel) {
+      // quota scritta a mano in una partita non affidabile: EV in grigio, niente evidenziazione
+      return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
+      <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
+        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · non affidabile</b>` : ''}</span></div>
+      <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:var(--muted)"></div></div>
+      <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
+      <button class="iconbtn" style="width:44px;height:38px" aria-label="Aggiungi ${esc(label)}" data-act="addTm" data-id="${esc(m.id)}" data-k="${esc(k)}">+</button></div>`;
+    }
     return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
         <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${evTag(p, q, e)}${(() => { const ix = ['1', 'X', '2'].indexOf(k); const o0 = ix >= 0 && m.oo ? m.oo[ix] : null; return o0 && q && Math.abs(q / o0 - 1) >= 0.03 ? ` · apertura ${(+o0).toFixed(2)} ${q < o0 ? '▼' : '▲'}` : ''; })()}</span></div>
@@ -1710,7 +1721,7 @@ function viewMatch(id) {
   const open = S.mOpen || (S.mOpen = {});
   const acc = groups.map(g => {
     const rs = m.mk.filter(x => tmGroupOf(x[1]) === g && !MAIN.includes(x[0]));
-    const best = rs.reduce((b, x) => { const q = odds[x[0]]; return q && isValue(x[3], q) ? Math.max(b, ev(x[3], q)) : b; }, -1);
+    const best = m.unrel ? -1 : rs.reduce((b, x) => { const q = odds[x[0]]; return q && isValue(x[3], q) ? Math.max(b, ev(x[3], q)) : b; }, -1);
     const isOpen = !!open[g];
     return `<div class="accd ${isOpen ? 'open' : ''}"><button class="acch" data-act="mAcc" data-v="${esc(g)}"><span>${esc(g === 'Principali' ? 'Altre linee (doppia chance, under/over…)' : g)}</span>
       <span class="row" style="gap:6px">${best > 0 ? `<span class="badge val">${sgn(best)}</span>` : ''}<small class="muted">${rs.length}</small><b class="chev">›</b></span></button>
@@ -2942,7 +2953,7 @@ function playerRow(sport, p, m, e, showMk) {
   const val = e.ev !== null && e.ev > 0 && e.ok;
   const bern = BERNOULLI.has(m);
   const sideLbl = bern ? (e.side === 'over' ? 'Sì' : 'No') : (e.side === 'over' ? 'Over' : 'Under');
-  const badge = e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
+  const badge = e.unrel ? `<span class="badge no">Non affidabile</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
   const proj = bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1);
   const projCol = bern ? 'var(--model)' : (e.side === 'under' ? e.mu < e.line : e.mu > e.line) ? 'var(--good)' : 'var(--text)';
   return `<a class="card pcard ${val ? 'value' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
@@ -3023,13 +3034,13 @@ function viewPlayer(sport, id, g, mq) {
   }
   const sideBox = (side, label, pp, q, e2, k) => {
     const ok = q ? playable(pp, q) : false;
-    const good = e2 !== null && e2 > 0 && ok;
+    const good = e2 !== null && e2 > 0 && ok && !p.unrel;
     const pf = q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
       ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
-        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}</span>
+        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}</span>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}
         <button class="btn small ${good ? '' : 'ghost'}" data-act="addProp" data-side="${side}">Aggiungi</button>` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
   };

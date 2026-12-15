@@ -9,7 +9,7 @@ from .net import get_json
 BASE = "https://api.the-odds-api.com/v4/sports/"
 SOCCER_KEYS = {
     "ita.1": "soccer_italy_serie_a", "ita.2": "soccer_italy_serie_b", "eng.1": "soccer_epl",
-    "eng.2": "soccer_efl_champ", "esp.1": "soccer_spain_la_liga", "ger.1": "soccer_germany_bundesliga",
+    "eng.2": "soccer_efl_champ", "esp.1": "soccer_spain_la_liga", "esp.2": "soccer_spain_segunda_division", "eng.3": "soccer_england_league1", "ger.1": "soccer_germany_bundesliga",
     "fra.1": "soccer_france_ligue_one", "por.1": "soccer_portugal_primeira_liga",
     "ned.1": "soccer_netherlands_eredivisie", "bel.1": "soccer_belgium_first_div",
     "tur.1": "soccer_turkey_super_league", "sco.1": "soccer_spl",
