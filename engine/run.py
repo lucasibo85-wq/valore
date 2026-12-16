@@ -729,10 +729,18 @@ def pos_group(pos):
     return "F"
 
 
+TEAM_ALIAS = {"barca": "Barcelona", "barça": "Barcelona"}  # nomi brevi che non somigliano a quello dei bookmaker
+
+
 def _match_event(events, hn, an, thr=0.34):
+    """hn / an: un nome o una lista di nomi della stessa squadra (vale il piu' simile)."""
+    def sim(names, other):
+        names = names if isinstance(names, (list, tuple)) else [names]
+        names = list(names) + [TEAM_ALIAS[n.lower()] for n in names if n and n.lower() in TEAM_ALIAS]
+        return max(odds.similar(n, other) for n in names if n) if any(names) else 0.0
     best, score = None, 0.0
     for o in events:
-        sh, sa = odds.similar(hn, o.get("home_team", o.get("home", ""))), odds.similar(an, o.get("away_team", o.get("away", "")))
+        sh, sa = sim(hn, o.get("home_team", o.get("home", ""))), sim(an, o.get("away_team", o.get("away", "")))
         if sh >= thr and sa >= thr and sh + sa > score:
             best, score = o, sh + sa
     return best
@@ -871,20 +879,22 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                 hn = tnames.get(ev["home"]["id"], {}).get("name", "") or ev["home"].get("name", "")
                 an = tnames.get(ev["away"]["id"], {}).get("name", "") or ev["away"].get("name", "")
                 thr = 0.5 if ck not in ("soccer_props", "eul") else 0.34
-                if ck == "eul":  # nomi senza sponsor
-                    hn, an = ev["home"].get("short") or hn, ev["away"].get("short") or an
+                if ck == "eul":  # nome breve e nome completo (es. "Barca" / "FC Barcelona"): vale il piu' simile
+                    hn, an = [ev["home"].get("short"), hn], [ev["away"].get("short"), an]
                 match = _match_event(pevs, hn, an, thr) if pevs else None
                 if not match and not fresh_ev:
                     pevs, fresh_ev = pl_events(skey, True), True  # partita nuova: elenco aggiornato
                     match = _match_event(pevs, hn, an, thr) if pevs else None
+                nm_ = lambda x: x[0] or x[1] if isinstance(x, list) else x
                 if not match:
+                    log("PropLine %s %s – %s: partita non trovata nell'elenco del fornitore" % (ck, nm_(an), nm_(hn)))
                     continue
                 rows = propline.event_props(match["id"], skey, mk, core, mp)
                 budget_pl -= 1
                 pst[ev["id"]] = {"t": now.replace(microsecond=0).isoformat(), "n": len(rows)}
                 if rows:
                     new.setdefault(ck, {})[ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365"), r.get("med_u"), r.get("b365_u")] for r in rows]
-                log("PropLine %s %s – %s: %d linee" % (ck, an, hn, len(rows)))
+                log("PropLine %s %s – %s: %d linee" % (ck, nm_(an), nm_(hn), len(rows)))
         st["propline_used"] = propline.STATS.get("used_today")
         if propline.STATS.get("sample") is not None:
             # campione piccolo in un file a parte dell'archivio, per controllare il formato delle risposte
@@ -923,7 +933,8 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
         remember_rem(rem)
         est["t"] = now.replace(microsecond=0).isoformat()
         def sim_t(t, nm):  # nome completo con sponsor o nome breve, il migliore dei due
-            return max(odds.similar(t.get("name", ""), nm), odds.similar(t.get("short", ""), nm))
+            al = TEAM_ALIAS.get((t.get("short") or "").lower(), "")
+            return max(odds.similar(t.get("name", ""), nm), odds.similar(t.get("short", ""), nm), odds.similar(al, nm) if al else 0.0)
         for ev in eul_soon:
             best, sc = None, 0.0
             for o in rows:
