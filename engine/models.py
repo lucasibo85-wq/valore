@@ -649,6 +649,22 @@ def fit_league_offsets(rows, sweeps=25, share=0.5):
 SHARES = (0.5, 0.65, 0.8)
 
 
+def cup_goal_factor(rows, off, share=0.5, k=150.0):
+    """Le partite tra campionati diversi hanno piu' gol di quanto dice la media generale (nelle coppe si gioca
+    piu' aperti e ci sono piu' squilibri): fattore = gol veri / gol previsti, ristretto verso 1 con poche partite."""
+    sp = sa = n = 0.0
+    for lh, la, mh, ma, hs, as_, w in rows:
+        d = off.get(lh, league_prior(lh)) - off.get(la, league_prior(la))
+        eh, ea = apply_offset(mh, ma, d, share)
+        sp += w * (eh + ea)
+        sa += w * (hs + as_)
+        n += 1
+    if not sp:
+        return 1.0
+    f = 1 + (sa / sp - 1) * n / (n + k)
+    return max(0.85, min(1.2, f))
+
+
 def league_holdout(rows_dated, cut, shares=SHARES):
     """Prova "su partite non viste": coefficienti dei campionati calcolati solo sulle partite di coppa tra
     campionati diversi giocate prima di `cut`, verificati su quelle dopo. Per ogni modo di dividere la differenza
@@ -661,10 +677,11 @@ def league_holdout(rows_dated, cut, shares=SHARES):
     out = {"cut": cut, "n_train": len(train), "n_test": len(test), "v": {}}
     for name, sh in [("none", None)] + [("s%d" % round(x * 100), x) for x in shares]:
         off = fit_league_offsets(train, share=sh)[0] if sh is not None else {}
+        gf = cup_goal_factor(train, off, sh) if sh is not None else 1.0  # stimato solo sulle partite vecchie
         acc = defaultdict(float)
         for lh, la, mh, ma, hs, as_, w in test:
             d = (off.get(lh, league_prior(lh)) - off.get(la, league_prior(la))) if sh is not None else 0.0
-            eh, ea = apply_offset(mh, ma, d, sh or 0.5) if sh is not None else (mh, ma)
+            eh, ea = apply_offset(mh * gf, ma * gf, d, sh or 0.5) if sh is not None else (mh, ma)
             pr = match_probs(eh, ea)
             fav_home = eh >= ea
             acc["n"] += 1
@@ -678,7 +695,7 @@ def league_holdout(rows_dated, cut, shares=SHARES):
             acc["ur"] += as_ if fav_home else hs
             acc["ll"] += (hs * math.log(max(eh, 1e-9)) - eh - math.lgamma(hs + 1)) + (as_ * math.log(max(ea, 1e-9)) - ea - math.lgamma(as_ + 1))
         n = acc["n"]
-        out["v"][name] = {"share": sh, "n": int(n), "tot": [round(acc["tp"] / n, 2), round(acc["tr"] / n, 2)],
+        out["v"][name] = {"share": sh, "n": int(n), "gf": round(gf, 3), "tot": [round(acc["tp"] / n, 2), round(acc["tr"] / n, 2)],
                           "o25": [round(acc["op"] / n, 3), round(acc["or"] / n, 3)], "fav": [round(acc["fp"] / n, 3), round(acc["fr"] / n, 3)],
                           "dog": [round(acc["up"] / n, 2), round(acc["ur"] / n, 2)], "ll": round(acc["ll"] / n, 4)}
     # il modo migliore per i gol (log-verosimiglianza), ma solo tra quelli che non sbagliano il totale piu' della

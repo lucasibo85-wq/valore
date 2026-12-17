@@ -43,7 +43,8 @@ def snapshot(app, now):
                 g_ = lambda i: row[i] if len(row) > i else None
                 # [linea, over migliore, under migliore, prob. giusta Over, media modello, dispersione,
                 #  over mediana, over bet365, under mediana, under bet365]
-                rows[m] = [row[0], row[1], g_(2), g_(4), mu, r, g_(6), g_(7), g_(8), g_(9)]
+                # ... + fattore di varianza gia' applicato alla proiezione (NFL), per ricostruire quella "grezza"
+                rows[m] = [row[0], row[1], g_(2), g_(4), mu, r, g_(6), g_(7), g_(8), g_(9), p.get("vk", 1.0)]
             if rows:
                 g = arch.setdefault(p["g"], {"s": sp, "t": t[:16], "p": {}, "f": {}})
                 g["t"] = t[:16]
@@ -63,6 +64,41 @@ def _p_over(m, L, mu, rr):
     if m in models.BERNOULLI or m in ("dd", "tdd"):
         return 1 - 2.718281828 ** (-float(mu))
     return models.prob_over(float(L), float(mu), rr)
+
+
+VK_GRID = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0)
+
+
+def fit_variance(rows):
+    """NFL: di quanto allargare le distribuzioni (varianza x c) perche' le probabilita' alle linee vere tornino
+    giuste. rows: (linea, media, dispersione pubblicata, fattore gia' applicato, uscito 1/0). Si ricostruisce la
+    distribuzione grezza e si sceglie il c con la log-verosimiglianza migliore. Ritorna {c, n, prima, dopo}
+    (prima/dopo = probabilita' media prevista sopra il 65% e quanto e' uscito)."""
+    import math
+
+    def p_of(L, mu, rr, vk, c):
+        var = (mu + (mu * mu / rr if rr else 0.0)) / vk  # grezza
+        var *= c
+        r2 = mu * mu / (var - mu) if var > mu * 1.02 else None
+        return min(max(models.prob_over(L, mu, r2), 1e-4), 1 - 1e-4)
+    best, bll = 1.0, None
+    for c in VK_GRID:
+        ll = 0.0
+        for L, mu, rr, vk, y in rows:
+            p = p_of(L, mu, rr, vk, c)
+            ll += math.log(p if y else 1 - p)
+        if bll is None or ll > bll:
+            best, bll = c, ll
+
+    def conf(c):
+        sel = []
+        for L, mu, rr, vk, y in rows:
+            p = p_of(L, mu, rr, vk, c)
+            q, yy = (p, y) if p >= 0.5 else (1 - p, 1 - y)  # lato che il modello vede piu' probabile
+            if q >= 0.65:
+                sel.append((q, yy))
+        return [len(sel), round(sum(x[0] for x in sel) / len(sel), 3), round(sum(x[1] for x in sel) / len(sel), 3)] if sel else [0, None, None]
+    return {"c": best, "n": len(rows), "prima": conf(1.0), "dopo": conf(best)}
 
 
 def under_ok(sp, m):
@@ -94,6 +130,7 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
     for sp in SPORTS:
         mk = _markets(sp)
         test, picks, clv = [], [], []
+        vfit = []
         for gid, g in arch.items():
             if g.get("s") != sp:
                 continue
@@ -143,6 +180,8 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
                     p = _p_over(m, L, mu, rr)
                     y = 1 if v > L else 0
                     test.append((p, y))
+                    if sp == "nfl" and m not in models.BERNOULLI and "td" not in m:
+                        vfit.append((L, float(mu), rr, float(v_[10]) if len(v_) > 10 and v_[10] else 1.0, y))
                     q_med = med or over
                     e, pb = _ev(p, fair, q_med)
                     if e >= min_ev and q_med <= 3.5:
@@ -172,6 +211,8 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
                             "roi": roi(0), "roi_med": roi(1),
                             "roi_b365": round(sum((x[2] - 1) if x[3] else -1 for x in bp) / len(bp), 3) if bp else None,
                             "n_b365": len(bp)}
+        if len(vfit) >= 300:
+            res["vfit"] = fit_variance(vfit)
         if clv:
             n = len(clv)
             dl = [x[1] for x in clv if x[1] != 0]

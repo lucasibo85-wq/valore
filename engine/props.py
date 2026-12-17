@@ -11,6 +11,20 @@ from collections import defaultdict
 
 from . import espn, models
 
+# NFL: le linee vere hanno mostrato un modello troppo sicuro di se' (fascia 82% -> 49% reale). La varianza delle
+# distribuzioni si moltiplica per questo fattore, stimato a ogni esecuzione dai risultati sulle linee vere
+# (linearch.evaluate -> state["nfl_vk"]); 1 = nessuna correzione.
+NFL_VK = 1.0
+
+
+def widen(mu, r, vk):
+    """Distribuzione piu' larga (stessa media): probabilita' piu' vicine al 50%."""
+    if vk <= 1.0 or mu <= 0:
+        return r
+    var = mu + (mu * mu / r if r else 0.0)
+    var *= vk
+    return round(mu * mu / (var - mu), 3) if var > mu * 1.02 else None
+
 # --------------------------------------------------------------------------- definizioni
 SPORTS = {
     "nfl": {
@@ -436,14 +450,14 @@ def build(sport, app, logs, upcoming, previews, teams, today, hist, matches=None
                     w = sum(x[1] for x in k_)
                     k = sum(a * b for a, b in k_) / w if w else 1.0
                     k *= calib.get(m, 1.0)
-                    out[m] = [round(mu * k, 4), None if m in bern else r]
+                    out[m] = [round(mu * k, 4), None if m in bern else (widen(mu * k, r, NFL_VK) if sport == "nfl" else r)]
                 base = spec["base"]
                 n_g = len(games)
                 rel = "A" if n_g >= 12 and not c["status"] else ("B" if n_g >= 6 else "C")
                 p = {
                     "id": c["pid"], "n": games[0]["name"], "t": tabbr(tid), "o": tabbr(oid), "g": ev["id"],
                     "h": 1 if side == "home" else 0, "pos": games[0].get("pos", ""), "st": c["status"],
-                    "m": round(c["exp"], 1), "mk": out, "rel": rel, "adj": notes_t,
+                    "m": round(c["exp"], 1), "mk": out, "rel": rel, "adj": notes_t, **({"vk": NFL_VK} if sport == "nfl" and NFL_VK > 1 else {}),
                     "of": {m: round(opp_f.get(oid, {}).get(m, 1.0), 3) for m in mk_ok},
                     "a30": {m: round(sum(models.market_value(r, cc, m) for r in games[:30]) / len(games[:30]), 2)
                             for m, cc in mk_ok.items()},

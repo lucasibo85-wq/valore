@@ -133,6 +133,23 @@ def main():
     check(ho["best"] != "s50", "totali gonfiati con la divisione meta'-meta': scelta la divisione %s" % ho["best"])
     check(err(ho["best"]) < err("s50"), "gol totali piu' vicini al reale (%.2f contro %.2f di scarto)" % (err(ho["best"]), err("s50")))
     check(ho["v"]["s50"]["ll"] > ho["v"]["none"]["ll"], "la correzione per campionato batte nessuna correzione sulle partite non viste")
+    # coppe con piu' gol della media generale (+12%): il fattore gol delle coppe lo recupera
+    rows2 = []
+    for i in range(400):
+        d0 = (TODAY - dt.timedelta(days=360 - i * 0.9)).isoformat()
+        lh, la = ("A", "B") if i % 2 else ("B", "A")
+        d = 0.2 if lh == "A" else -0.2
+        eh, ea = models.apply_offset(1.45 * 1.12, 1.15 * 1.12, d, 0.5)
+        rows2.append((d0, (lh, la, 1.45, 1.15, poisson(rnd, eh), poisson(rnd, ea), 1.0)))
+    models.LEAGUE_PRIOR.update({"A": 0.1, "B": -0.1})
+    try:
+        ho2 = models.league_holdout(rows2, (TODAY - dt.timedelta(days=180)).isoformat())
+    finally:
+        models.LEAGUE_PRIOR.clear()
+        models.LEAGUE_PRIOR.update(saved)
+    v2 = ho2["v"]["s50"]
+    check(v2["gf"] > 1.05, "fattore gol delle coppe stimato sulle partite vecchie (%.2f)" % v2["gf"])
+    check(abs(v2["tot"][0] - v2["tot"][1]) < 0.15, "totali delle partite non viste vicini al reale (%.2f contro %.2f)" % tuple(v2["tot"]))
     terr = lambda k: abs(ho["v"][k]["tot"][0] - ho["v"][k]["tot"][1])
     check(terr(ho["best"]) <= terr("s50") + 0.02, "la divisione scelta non sbaglia il totale piu' della meta'-meta'")
     # campionati diversi: niente avvisi sul pareggio finche' il totale dei gol e' in verifica

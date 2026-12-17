@@ -461,14 +461,16 @@ function evaluateRaw(sport, p, m) {
   if (L.under && !noUnder(sport, m)) cands.push(['under', pr.under, L.under]);
   for (const [side, pp, o] of cands) {
     const e = ev(pp, o, pr.push);
-    const ok = playable(pp, o);
+    // Under NFL: sulle linee vere il modello era troppo sicuro sugli Under -> valore solo da +8%
+    const ulow = sport === 'nfl' && side === 'under' && e > 0 && e < 0.08;
+    const ok = playable(pp, o) && !ulow;
     // prima il lato giocabile con EV positivo, poi l'EV piu' alto
     const rank = x => (x.ev > 0 && x.ok ? 2 : x.ev > 0 ? 1 : 0);
-    const cand = { side, ev: e, odds: o, p: pp, ok };
+    const cand = { side, ev: e, odds: o, p: pp, ok, ulow };
     if (res.ev === null || rank(cand) > rank(res) || (rank(cand) === rank(res) && e > res.ev)) Object.assign(res, cand);
   }
   if (p.unrel && res.ev !== null) { res.ok = false; res.unrel = true; } // calcio tra campionati diversi: mai valore
-  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel;
+  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow;
   res.pFin = res.odds ? pAdj(res.p, res.odds) : null;
   if (!cands.length) Object.assign(res, { side: 'over', p: pr.over });
   return res;
@@ -1870,31 +1872,14 @@ function viewStato() {
       <span class="b">${esc(tmLabel(k))}</span><span class="mono">${r.n}</span><span class="mono">${pct(r.p)}</span>
       <span class="mono" style="color:${Math.abs(r.p - r.y) <= 0.04 ? 'var(--model)' : 'var(--book)'}">${pct(r.y)}</span></div>`).join('');
   const nb = D.nba || {};
-  return header('Stato dati', 'Copertura e affidabilità', '#/partite') + `</header><main>${themeCard()}
-    ${D.odds ? `<div class="card" style="gap:8px"><h2>Quote automatiche (The Odds API)</h2>
-      ${D.odds.key ? `<div class="grid3"><div class="kv"><span>Crediti usati oggi</span><span>${D.odds.used} / ${D.odds.budget}</span></div>
-        <div class="kv"><span>Rimasti nel mese</span><span style="color:${D.odds.remaining != null && D.odds.remaining < 30 ? 'var(--book)' : 'var(--text)'}">${D.odds.remaining ?? '—'}</span></div>
-        <div class="kv"><span>Partite NBA con quote</span><span>${D.odds.nba_with_odds} / ${D.odds.nba_games}</span></div></div>
-        ${D.odds.propline ? `<span class="small" style="color:var(--text2)">PropLine attivo${D.odds.propline_used != null ? ' · ' + D.odds.propline_used + ' richieste oggi su 1.000' : ''}. Partite con quote dei giocatori: ${Object.entries(D.odds.props_games || {}).filter(([, v]) => v[1]).map(([k, v]) => SPORT_LABEL[k] + ' ' + v[0] + '/' + v[1]).join(' · ') || '—'}</span>` : ''}
-        <p class="note">Le prop NBA si scaricano quando mancano meno di 14 ore alla partita (prima i bookmaker non le pubblicano). Se i crediti del mese finiscono, le quote tornano al rinnovo del piano.</p>`
-        : '<p class="note">Nessuna chiave ODDS_API_KEY su GitHub: le quote dei giocatori si inseriscono a mano.</p>'}</div>` : ''}
-    <div class="card"><h2>Aggiornamento</h2>
-      <div class="list-row"><span>Ultimo aggiornamento</span><span class="mono">${esc(new Date(D.generated).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span></div>
-      <div class="list-row"><span>Tabellini ancora da scaricare</span><span class="mono">${D.queue}</span></div>
-      <p class="note">Se il numero è alto lo storico si sta ancora completando: le proiezioni miglioreranno nei prossimi aggiornamenti.</p></div>
-    <div class="card" style="gap:0"><h2 style="padding-bottom:8px">Calcio: copertura ultimi 60 giorni</h2>
-      <div style="display:grid;grid-template-columns:minmax(0,1.4fr) repeat(5,minmax(0,0.7fr));gap:4px;font-size:11px" class="muted"><span>Lega</span><span>Part.</span><span>Gioc.</span><span>Angoli</span><span>Pross.</span><span>Anal.</span></div>
-      ${lgRows}
-      <p class="note" style="margin-top:8px">Part. = partite giocate; Gioc. = di queste, quante hanno le statistiche dei giocatori; Angoli = quante hanno angoli, cartellini e primo tempo; Pross. = partite in programma (tra parentesi quelle con il modello completo); Anal. = giocatori analizzati. Percentuali basse indicano che ESPN non pubblica quei dati per quella lega o che l'archivio è ancora incompleto.</p></div>
-    <div class="card"><h2>NBA</h2>
-      <div class="list-row"><span>Partite in archivio (ultimi 60 giorni)</span><span class="mono">${nb.partite || 0} (${nb.recenti || 0})</span></div>
-      <div class="list-row"><span>Prossime partite / con totale e handicap ESPN</span><span class="mono">${nb.prossime || 0} / ${nb.con_quote_espn || 0}</span></div>
-      <div class="list-row"><span>Giocatori analizzati</span><span class="mono">${nb.giocatori || 0}</span></div></div>
-    <div class="card" style="gap:0"><h2 style="padding-bottom:8px">Affidabilità del modello (ultimi 30 giorni)</h2>
-      <p class="note" style="padding-bottom:8px">Confronto tra le proiezioni fatte prima delle partite e i risultati veri. Errore = di quanto il modello ha sbagliato in media (positivo: risultati più alti delle proiezioni). Prev → Reale = probabilità media prevista di superare la linea → quante volte è successo davvero (in arancione se la differenza supera 3 punti): più sono vicine, più il modello è affidabile. Corr. = correzione applicata in automatico alle nuove proiezioni.</p>
-      ${calRows('nba') ? `<div class="league">NBA</div>${calHdr}${calRows('nba')}` : '<p class="note">NBA: servono alcuni giorni di partite per misurare l\'affidabilità.</p>'}
-      ${calRows('eul') ? `<div class="league">Eurolega</div>${calHdr}${calRows('eul')}` : ''}
-      ${calRows('soccer') ? `<div class="league">Calcio · giocatori</div>${calHdr}${calRows('soccer')}` : ''}
+  // controlli del modello in cima alla pagina, sempre visibili (solo le spiegazioni lunghe restano sotto «Come funziona»)
+  const controls = `${(() => { const V = (S.data.bt || {}).nflvk; if (!V) return '';
+        const f = a => a && a[0] ? `${pct(a[1])} → ${pct(a[2])} <small class="muted">(${a[0]})</small>` : '—';
+        return `<div class="league">NFL · probabilità allargate (linee vere)</div>
+          <div class="list-row"><span>Varianza stimata / in uso</span><span class="mono b">×${V.c.toFixed(2)} / ×${(V.used || 1).toFixed(2)}</span></div>
+          <div class="list-row"><span>Giocate viste oltre il 65%: senza correzione</span><span class="mono">${f(V.prima)}</span></div>
+          <div class="list-row"><span>… con la correzione</span><span class="mono">${f(V.dopo)}</span></div>
+          <p class="note" style="margin-top:6px">Sulle linee vere il modello NFL era troppo sicuro di sé (previsto 82%, uscito 49%). Le distribuzioni vengono allargate (stessa media, più varianza) finché le probabilità tornano in linea con i risultati: il fattore si ricalcola a ogni aggiornamento su ${V.n} prove. Gli Under NFL contano come valore solo da +8% (Telegram da +12%).</p>`; })()}
       ${(() => { const B = (S.data.bt || {}).nfl; if (!B || !B.nuovo) return '';
         const row = (k) => { const x = B[k]; if (!x) return ''; return `<div class="calg"><span class="b calm">${k === 'nuovo' ? 'Nuovo' : 'Vecchio'}</span><span class="mono">${x.n}</span><span class="mono">${pct(x.p)}</span><span class="mono">${pct(x.p)} → ${pct(x.y)}</span><span class="mono">${pct(x.over55)}</span></div>`; };
         const fasce = B.nuovo.b.map(([c, n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('');
@@ -1920,7 +1905,7 @@ function viewStato() {
           <span class="mono">${v.tot[0].toFixed(1)}→${v.tot[1].toFixed(1)}</span><span class="mono">${pc(v.o25[0])}→${pc(v.o25[1])}</span>
           <span class="mono">${pc(v.fav[0])}→${pc(v.fav[1])}</span><span class="mono">${v.dog[0].toFixed(1)}→${v.dog[1].toFixed(1)}</span></div>`).join('');
         return `<div class="league">Calcio · coppe tra campionati diversi (partite non viste)</div>
-          <div class="small muted" style="padding-bottom:4px">Verifica su <b style="color:var(--text)">${X.n_test}</b> partite recenti (stima su ${X.n_train} più vecchie)</div>
+          <div class="small muted" style="padding-bottom:4px">Verifica su <b style="color:var(--text)">${X.n_test}</b> partite recenti (stima su ${X.n_train} più vecchie)${S.data.soccer.xgf ? ` · fattore gol coppe in uso <b style="color:var(--text)">×${S.data.soccer.xgf.toFixed(2)}</b>` : ''}</div>
           <div style="${g6};border-top:0" class="tiny muted"><span>Correzione</span><span>Gol tot.</span><span>Over 2.5 %</span><span>Vince fav. %</span><span>Gol sfav.</span></div>${rows}
           <p class="note" style="margin-top:6px">Coefficienti dei campionati calcolati solo sulle ${X.n_train} partite tra campionati diversi giocate prima del ${esc(X.cut.slice(8, 10) + '/' + X.cut.slice(5, 7) + '/' + X.cut.slice(0, 4))}, verificati sulle ${X.n_test} giocate dopo (il modello non le ha viste). Ogni casella: previsto → reale. «50/50» = la differenza di livello alza i gol della favorita e abbassa quelli della sfavorita in egual misura; «Sfav. 80%» = quasi tutta sui gol della sfavorita (totali più bassi). ★ = prevede meglio i gol delle partite non viste; ✓ = quella in uso${X.n_test < 60 ? ' (servono almeno 60 partite recenti per cambiarla: per ora 50/50)' : ''}.${few ? ' Meno di 50 partite: risultati poco indicativi.' : ''}</p>`; })()}
       ${(() => { const R = (S.data.bt || {}).real; if (!R) return `<div class="league">Linee vere dei bookmaker</div><p class="note">L'app salva da adesso le linee vere (l'ultima prima della partita) con la proiezione di quel momento. Dopo qualche settimana qui vedrai se le probabilità e il valore dell'app reggono sulle linee reali.</p>`;
@@ -1933,7 +1918,33 @@ function viewStato() {
             ${rr('Q. mediana', P.roi_med, P.n)}${rr('Q. migliore', P.roi, P.n)}${rr('bet365', P.roi_b365, P.n_b365)}`; })() : ''}
           ${x.clv ? `<div class="calg calh"><span>CLV</span><span>N</span><span></span><span>Pro / contro</span><span></span></div>
             <div class="calg"><span class="calm">Linea mossa${x.clv.under ? ` <small class="muted">(${x.clv.under} U)</small>` : ''}</span><span class="mono">${x.clv.n}</span><span></span><span class="mono"><span style="color:var(--good)">${pct(x.clv.pro)}</span> / <span style="color:var(--bad2)">${pct(x.clv.contro)}</span></span><span></span></div>` : ''}`).join('') +
-          `<p class="note" style="margin-top:6px">Linea e quota vere (l'ultima prima del via) e proiezione di quel momento, confrontate con il risultato. «Con valore» = le giocate che l'app avrebbe segnalato (valore ≥ 5% con la quota mediana): rendimento puntando 1 € su ognuna, con la quota mediana dei bookmaker (la più vicina a quella che prendi), con la migliore e con bet365 se c'è. Se resta positivo con la mediana è un buon segno; servono almeno 100-200 giocate. «CLV»: per le giocate con valore alla prima linea vista, quante volte prima del via la linea si è mossa dalla parte del modello (salita per un Over, scesa per un Under, oppure stessa linea ma probabilità di quel lato aumentata): se il mercato si muove spesso verso il modello, il valore è vero. Bastano poche decine di giocate.</p>`; })()}
+          `<p class="note" style="margin-top:6px">Linea e quota vere (l'ultima prima del via) e proiezione di quel momento, confrontate con il risultato. «Con valore» = le giocate che l'app avrebbe segnalato (valore ≥ 5% con la quota mediana): rendimento puntando 1 € su ognuna, con la quota mediana dei bookmaker (la più vicina a quella che prendi), con la migliore e con bet365 se c'è. Se resta positivo con la mediana è un buon segno; servono almeno 100-200 giocate. «CLV»: per le giocate con valore alla prima linea vista, quante volte prima del via la linea si è mossa dalla parte del modello (salita per un Over, scesa per un Under, oppure stessa linea ma probabilità di quel lato aumentata): se il mercato si muove spesso verso il modello, il valore è vero. Bastano poche decine di giocate.</p>`; })()}`;
+  return header('Stato dati', 'Copertura e affidabilità', '#/partite') + `</header><main>${themeCard()}
+    <div class="card" style="gap:0"><h2 style="padding-bottom:4px">Controlli del modello</h2><p class="small muted" style="margin:0 0 6px">Prove su partite già giocate e sulle linee vere dei bookmaker.</p>${controls}</div>
+    ${D.odds ? `<div class="card" style="gap:8px"><h2>Quote automatiche (The Odds API)</h2>
+      ${D.odds.key ? `<div class="grid3"><div class="kv"><span>Crediti usati oggi</span><span>${D.odds.used} / ${D.odds.budget}</span></div>
+        <div class="kv"><span>Rimasti nel mese</span><span style="color:${D.odds.remaining != null && D.odds.remaining < 30 ? 'var(--book)' : 'var(--text)'}">${D.odds.remaining ?? '—'}</span></div>
+        <div class="kv"><span>Partite NBA con quote</span><span>${D.odds.nba_with_odds} / ${D.odds.nba_games}</span></div></div>
+        ${D.odds.propline ? `<span class="small" style="color:var(--text2)">PropLine attivo${D.odds.propline_used != null ? ' · ' + D.odds.propline_used + ' richieste oggi su 1.000' : ''}. Partite con quote dei giocatori: ${Object.entries(D.odds.props_games || {}).filter(([, v]) => v[1]).map(([k, v]) => SPORT_LABEL[k] + ' ' + v[0] + '/' + v[1]).join(' · ') || '—'}</span>` : ''}
+        <p class="note">Le prop NBA si scaricano quando mancano meno di 14 ore alla partita (prima i bookmaker non le pubblicano). Se i crediti del mese finiscono, le quote tornano al rinnovo del piano.</p>`
+        : '<p class="note">Nessuna chiave ODDS_API_KEY su GitHub: le quote dei giocatori si inseriscono a mano.</p>'}</div>` : ''}
+    <div class="card"><h2>Aggiornamento</h2>
+      <div class="list-row"><span>Ultimo aggiornamento</span><span class="mono">${esc(new Date(D.generated).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span></div>
+      <div class="list-row"><span>Tabellini ancora da scaricare</span><span class="mono">${D.queue}</span></div>
+      <p class="note">Se il numero è alto lo storico si sta ancora completando: le proiezioni miglioreranno nei prossimi aggiornamenti.</p></div>
+    <div class="card" style="gap:0"><h2 style="padding-bottom:8px">Calcio: copertura ultimi 60 giorni</h2>
+      <div style="display:grid;grid-template-columns:minmax(0,1.4fr) repeat(5,minmax(0,0.7fr));gap:4px;font-size:11px" class="muted"><span>Lega</span><span>Part.</span><span>Gioc.</span><span>Angoli</span><span>Pross.</span><span>Anal.</span></div>
+      ${lgRows}
+      <p class="note" style="margin-top:8px">Part. = partite giocate; Gioc. = di queste, quante hanno le statistiche dei giocatori; Angoli = quante hanno angoli, cartellini e primo tempo; Pross. = partite in programma (tra parentesi quelle con il modello completo); Anal. = giocatori analizzati. Percentuali basse indicano che ESPN non pubblica quei dati per quella lega o che l'archivio è ancora incompleto.</p></div>
+    <div class="card"><h2>NBA</h2>
+      <div class="list-row"><span>Partite in archivio (ultimi 60 giorni)</span><span class="mono">${nb.partite || 0} (${nb.recenti || 0})</span></div>
+      <div class="list-row"><span>Prossime partite / con totale e handicap ESPN</span><span class="mono">${nb.prossime || 0} / ${nb.con_quote_espn || 0}</span></div>
+      <div class="list-row"><span>Giocatori analizzati</span><span class="mono">${nb.giocatori || 0}</span></div></div>
+    <div class="card" style="gap:0"><h2 style="padding-bottom:8px">Affidabilità del modello (ultimi 30 giorni)</h2>
+      <p class="note" style="padding-bottom:8px">Confronto tra le proiezioni fatte prima delle partite e i risultati veri. Errore = di quanto il modello ha sbagliato in media (positivo: risultati più alti delle proiezioni). Prev → Reale = probabilità media prevista di superare la linea → quante volte è successo davvero (in arancione se la differenza supera 3 punti): più sono vicine, più il modello è affidabile. Corr. = correzione applicata in automatico alle nuove proiezioni.</p>
+      ${calRows('nba') ? `<div class="league">NBA</div>${calHdr}${calRows('nba')}` : '<p class="note">NBA: servono alcuni giorni di partite per misurare l\'affidabilità.</p>'}
+      ${calRows('eul') ? `<div class="league">Eurolega</div>${calHdr}${calRows('eul')}` : ''}
+      ${calRows('soccer') ? `<div class="league">Calcio · giocatori</div>${calHdr}${calRows('soccer')}` : ''}
       ${tmRows ? `<div class="league">Calcio · mercati di squadra</div><div style="display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,0.8fr));gap:4px;font-size:11px" class="muted"><span>Mercato</span><span>N</span><span>Previsto</span><span>Reale</span></div>${tmRows}` : ''}
     </div>
     ${updatedLine()}</main>`;
@@ -2968,7 +2979,7 @@ function playerRow(sport, p, m, e, showMk) {
   const val = e.ev !== null && e.ev > 0 && e.ok;
   const bern = BERNOULLI.has(m);
   const sideLbl = bern ? (e.side === 'over' ? 'Sì' : 'No') : (e.side === 'over' ? 'Over' : 'Under');
-  const badge = e.unrel ? `<span class="badge no">Non affidabile</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
+  const badge = e.unrel ? `<span class="badge no">Non affidabile</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
   const proj = bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1);
   const projCol = bern ? 'var(--model)' : (e.side === 'under' ? e.mu < e.line : e.mu > e.line) ? 'var(--good)' : 'var(--text)';
   return `<a class="card pcard ${val ? 'value' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
@@ -3049,13 +3060,14 @@ function viewPlayer(sport, id, g, mq) {
   }
   const sideBox = (side, label, pp, q, e2, k) => {
     const ok = q ? playable(pp, q) : false;
-    const good = e2 !== null && e2 > 0 && ok && !p.unrel;
+    const ulow = sport === 'nfl' && side === 'under' && e2 !== null && e2 < 0.08;
+    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow;
     const pf = q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
       ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
-        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}</span>
+        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}
         <button class="btn small ${good ? '' : 'ghost'}" data-act="addProp" data-side="${side}">Aggiungi</button>` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
   };

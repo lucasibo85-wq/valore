@@ -14,6 +14,7 @@ from . import models
 
 MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
+UNDER_NFL_EXTRA = 0.06  # Under NFL: valore richiesto +6 punti rispetto agli altri (Telegram 12%, track 8%)
 MK_IT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A",
          "blk": "stoppate", "stl": "rubate", "sot": "tiri in porta", "shots": "tiri", "rec_yds": "yard ricevute", "rush_yds": "yard corse",
          "pass_yds": "yard passate", "rec": "ricezioni", "h": "valide", "p_k": "strikeout",
@@ -103,7 +104,9 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
                 for side, q, pm_s, imp in sides:
                     pb = 0.5 * pm_s + 0.5 * imp
                     e = pb * q - 1
-                    if not (min_ev <= e <= MAX_EV and q <= MAX_ODDS_PROP):
+                    # Under NFL: sulle linee vere il modello era troppo sicuro proprio sugli Under -> soglia piu' alta
+                    lo = min_ev + (UNDER_NFL_EXTRA if side == "under" else 0.0)
+                    if not (lo <= e <= MAX_EV and q <= MAX_ODDS_PROP):
                         continue
                     sl = "Over" if side == "over" else "Under"
                     out.append({"k": "%s|%s|%s%s" % (p_["g"], p_["id"], mk, "" if side == "over" else "|u"), "e": e, "t": t, "sport": sp,

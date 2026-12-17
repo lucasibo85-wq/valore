@@ -459,6 +459,7 @@ def main():
     for sp in US:
         app[sp] = {"games": [], "players": []}
         hist[sp] = {}
+        props.NFL_VK = float(state.get("nfl_vk", 1.0))  # NFL: distribuzioni allargate (stimato sulle linee vere)
         safe(sp.upper(), props.build, sp, app, us_logs[sp], upcoming, previews, teams, today, hist, matches, calib_factors(state, sp))
         # quote automatiche delle prop (PropLine), se ci sono
         by_g = {}
@@ -570,6 +571,11 @@ def main():
         real = safe("controllo linee vere", linearch.evaluate, arch, dict(ev_logs))
         if real:
             app.setdefault("bt", {})["real"] = real
+            vf = (real.get("nfl") or {}).get("vfit")
+            if vf:
+                state["nfl_vk"] = vf["c"]
+                app["bt"]["nflvk"] = dict(vf, used=float(props.NFL_VK))
+                log("NFL linee vere: varianza x%.2f (su %d prove); sopra il 65%%: prima %s, dopo %s" % (vf["c"], vf["n"], vf["prima"], vf["dopo"]))
             for sp_, x in real.items():
                 log("Linee vere %s: %s%s%s" % (sp_.upper(),
                     ("%d prove, previsto %.0f%% uscito %.0f%%" % (x["n"], x["p"] * 100, x["y"] * 100)) if "n" in x else "nessun risultato ancora",
@@ -1618,6 +1624,8 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
         log("Coppe tra campionati: %d partite vecchie, %d recenti, in uso divisione %.2f; totale previsto %.2f reale %.2f" % (
             ho["n_train"], ho["n_test"], x_share, ho["v"]["s%d" % round(x_share * 100)]["tot"][0], ho["v"]["s%d" % round(x_share * 100)]["tot"][1]))
     lg_off, lg_n = models.fit_league_offsets(x_rows, share=x_share)
+    x_gf = models.cup_goal_factor(x_rows, lg_off, x_share)  # piu' gol nelle coppe tra campionati diversi
+    app["soccer"]["xgf"] = round(x_gf, 3)
     app["soccer"]["lgoff"] = {k: [round(v, 3), round(lg_n.get(k, 0), 1)] for k, v in sorted(lg_off.items(), key=lambda x: -x[1])}
     off_of = lambda lg_: lg_off.get(lg_, models.league_prior(lg_))
     # gol medi segnati da ogni squadra nelle ultime 10 partite (tutte le competizioni)
@@ -1686,7 +1694,7 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
             xd = off_of(Lh) - off_of(La)
             ah, dh = in_lg(h)
             aa, da = in_lg(a)
-            gl = models.apply_offset(j_avg["avg_h"] * ah * da, j_avg["avg_a"] * aa * dh, xd, x_share)
+            gl = models.apply_offset(j_avg["avg_h"] * ah * da * x_gf, j_avg["avg_a"] * aa * dh * x_gf, xd, x_share)
             low_ = [x for x in (Lh, La) if x.endswith(".low") or x == "unk"]
             few_ = [x for x in (Lh, La) if lg_n.get(x, 0) < 15]
             if low_ or few_:
@@ -1695,6 +1703,10 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
             mrow["xl"] = [Lh, La, round(xd, 2)]
         else:
             gl = pair(LM["g"], h, a) or pair(joint["g"], h, a)
+            if gl and is_cup(league) and Lh not in lg_models:
+                # coppa tra squadre di campionati non seguiti (stesso gruppo "unk"/categoria inferiore): modello unico
+                # di tutte le partite, con lo stesso fattore gol delle coppe
+                gl = (gl[0] * x_gf, gl[1] * x_gf)
         exp_goals = {}
         if gl:
             lh, la = gl
