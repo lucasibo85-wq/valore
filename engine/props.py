@@ -11,9 +11,8 @@ from collections import defaultdict
 
 from . import espn, models
 
-# NFL: le linee vere hanno mostrato un modello troppo sicuro di se' (fascia 82% -> 49% reale). La varianza delle
-# distribuzioni si moltiplica per questo fattore, stimato a ogni esecuzione dai risultati sulle linee vere
-# (linearch.evaluate -> state["nfl_vk"]); 1 = nessuna correzione.
+# Fattore per allargare le distribuzioni NFL (varianza x NFL_VK). Provato a dicembre 2026: spostava poco le
+# probabilita' alle linee vere; ora si usa il peso modello/mercato (linearch.fit_weight). Resta a 1 = spento.
 NFL_VK = 1.0
 
 

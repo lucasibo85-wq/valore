@@ -67,7 +67,8 @@ def nfl(logs, today, days=21, half_life=6, prior_exposure=2.0):
 # ------------------------------------------------------------ basket (NBA / Eurolega)
 BK_MK = {"pts": ["pts"], "reb": ["reb"], "ast": ["ast"], "fg3m": ["fg3m"]}
 BK_MIN_AVG = {"pts": 5, "reb": 2, "ast": 1.5, "fg3m": 0.8}
-BK_VARIANTS = (("vecchio", False, 12), ("nuovo", True, 12), ("recente", True, 8))
+# "recente" (piu' peso alle ultime partite) e DvP (squadra / ruolo) provati a dicembre 2026: nessun miglioramento
+BK_VARIANTS = (("vecchio", False, 12), ("nuovo", True, 12))
 
 
 def _pg(pos):
@@ -127,7 +128,7 @@ def basket(logs, today, sport="nba", days=14, prior_minutes=60):
                        "bias": round(sr / se - 1, 3), "mae": round(sum(abs(x[1] - x[0]) for x in sel) / len(sel), 1)}
     if mn:
         res["minuti"] = mn
-    variants = list(BK_VARIANTS) + [("dvp_sq", True, 12), ("dvp_ruolo", True, 12)]
+    variants = list(BK_VARIANTS)
     for name, own, hl in variants:
         rows = []
         for r, hist, exp, var_min in tests:

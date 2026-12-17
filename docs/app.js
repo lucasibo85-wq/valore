@@ -444,11 +444,23 @@ function lineFor(sport, p, m) {
   const man = S.manual[oddsKey(sport, p, m)];
   if (man) return { line: man.line, over: man.over, under: man.under, src: 'manuale' };
   const auto = p.odds && p.odds[m];
-  if (auto) return { line: auto[0], over: auto[1], under: auto[2], src: auto[3] || 'auto' };
+  if (auto) return { line: auto[0], over: auto[1], under: auto[2], src: auto[3] || 'auto', fair: auto[4] != null ? +auto[4] : null };
   const [mu] = p.mk[m] || [0];
   return { line: defaultLine(m, mu), over: null, under: null, src: null };
 }
 
+/** Probabilita' finale delle prop: peso del modello (stimato per sport sulle linee vere) + probabilita' giusta dei
+    bookmaker senza margine. null se manca la stima o la probabilita' giusta: allora vale lo stile di gioco (pAdj). */
+function calP(sport, pp, fairSide) {
+  const W = (S.data.mw || {})[sport];
+  if (W == null || fairSide == null || !isFinite(fairSide) || fairSide <= 0 || fairSide >= 1) return null;
+  return W * pp + (1 - W) * fairSide;
+}
+const evC = (pc, odds, push = 0) => Math.min(pc, 1 - push) * odds + push - 1;
+function kellyC(pc, odds, push = 0) {
+  const p = Math.min(pc, 1 - push), b = odds - 1;
+  return b <= 0 ? 0 : Math.max(0, (b * p - (1 - p - push)) / b);
+}
 /** Valutazione: probabilita' modello, EV del lato migliore */
 const evaluate = (sport, p, m) => memo('ev|' + sport + '|' + p.id + '|' + p.g + '|' + m, () => evaluateRaw(sport, p, m));
 function evaluateRaw(sport, p, m) {
@@ -459,19 +471,21 @@ function evaluateRaw(sport, p, m) {
   const cands = [];
   if (L.over) cands.push(['over', pr.over, L.over]);
   if (L.under && !noUnder(sport, m)) cands.push(['under', pr.under, L.under]);
+  const fS = side => L.fair == null || L.src === 'manuale' ? null : side === 'over' ? L.fair : 1 - L.fair;
   for (const [side, pp, o] of cands) {
-    const e = ev(pp, o, pr.push);
+    const pc = calP(sport, pp, fS(side));
+    const e = pc != null ? evC(pc, o, pr.push) : ev(pp, o, pr.push);
     // Under NFL: sulle linee vere il modello era troppo sicuro sugli Under -> valore solo da +8%
     const ulow = sport === 'nfl' && side === 'under' && e > 0 && e < 0.08;
     const ok = playable(pp, o) && !ulow;
     // prima il lato giocabile con EV positivo, poi l'EV piu' alto
     const rank = x => (x.ev > 0 && x.ok ? 2 : x.ev > 0 ? 1 : 0);
-    const cand = { side, ev: e, odds: o, p: pp, ok, ulow };
+    const cand = { side, ev: e, odds: o, p: pp, ok, ulow, pc };
     if (res.ev === null || rank(cand) > rank(res) || (rank(cand) === rank(res) && e > res.ev)) Object.assign(res, cand);
   }
   if (p.unrel && res.ev !== null) { res.ok = false; res.unrel = true; } // calcio tra campionati diversi: mai valore
   res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow;
-  res.pFin = res.odds ? pAdj(res.p, res.odds) : null;
+  res.pFin = res.pc != null ? res.pc : res.odds ? pAdj(res.p, res.odds) : null;
   if (!cands.length) Object.assign(res, { side: 'over', p: pr.over });
   return res;
 }
@@ -1873,14 +1887,7 @@ function viewStato() {
       <span class="mono" style="color:${Math.abs(r.p - r.y) <= 0.04 ? 'var(--model)' : 'var(--book)'}">${pct(r.y)}</span></div>`).join('');
   const nb = D.nba || {};
   // controlli del modello in cima alla pagina, sempre visibili (solo le spiegazioni lunghe restano sotto «Come funziona»)
-  const controls = `${(() => { const V = (S.data.bt || {}).nflvk; if (!V) return '';
-        const f = a => a && a[0] ? `${pct(a[1])} → ${pct(a[2])} <small class="muted">(${a[0]})</small>` : '—';
-        return `<div class="league">NFL · probabilità allargate (linee vere)</div>
-          <div class="list-row"><span>Varianza stimata / in uso</span><span class="mono b">×${V.c.toFixed(2)} / ×${(V.used || 1).toFixed(2)}</span></div>
-          <div class="list-row"><span>Giocate viste oltre il 65%: senza correzione</span><span class="mono">${f(V.prima)}</span></div>
-          <div class="list-row"><span>… con la correzione</span><span class="mono">${f(V.dopo)}</span></div>
-          <p class="note" style="margin-top:6px">Sulle linee vere il modello NFL era troppo sicuro di sé (previsto 82%, uscito 49%). Le distribuzioni vengono allargate (stessa media, più varianza) finché le probabilità tornano in linea con i risultati: il fattore si ricalcola a ogni aggiornamento su ${V.n} prove. Gli Under NFL contano come valore solo da +8% (Telegram da +12%).</p>`; })()}
-      ${(() => { const B = (S.data.bt || {}).nfl; if (!B || !B.nuovo) return '';
+  const controls = `      ${(() => { const B = (S.data.bt || {}).nfl; if (!B || !B.nuovo) return '';
         const row = (k) => { const x = B[k]; if (!x) return ''; return `<div class="calg"><span class="b calm">${k === 'nuovo' ? 'Nuovo' : 'Vecchio'}</span><span class="mono">${x.n}</span><span class="mono">${pct(x.p)}</span><span class="mono">${pct(x.p)} → ${pct(x.y)}</span><span class="mono">${pct(x.over55)}</span></div>`; };
         const fasce = B.nuovo.b.map(([c, n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('');
         return `<div class="league">NFL · prova sulle ultime ${B.giorni} giornate</div>
@@ -1895,7 +1902,7 @@ function viewStato() {
         const mins = Object.keys(M).length ? `<div class="calg calh"><span>Minuti</span><span>N</span><span>Scarto</span><span>Att. → gioc.</span><span>Err.</span></div>${[['stelle', 'Stelle'], ['titolari', 'Titolari'], ['contorno', 'Contorno']].map(([k, l]) => { const x = M[k]; return x ? `<div class="calg"><span class="b calm">${l}</span><span class="mono">${x.n}</span><span class="mono" style="color:${Math.abs(x.bias) <= 0.02 ? 'var(--model)' : 'var(--book)'}">${x.bias >= 0 ? '+' : ''}${Math.round(x.bias * 100)}%</span><span class="mono">${x.exp} → ${x.real}</span><span class="mono">±${x.mae}</span></div>` : ''; }).join('')}` : '';
         const dv = (B.dvp_sq || B.dvp_ruolo) ? `<div class="calg calh"><span>DvP (tutti)</span><span>N</span><span>Errore</span><span>Prev → Reale</span><span>Brier</span></div>${[['nuovo', 'Senza DvP'], ['dvp_sq', 'DvP squadra'], ['dvp_ruolo', 'DvP ruolo']].map(([k, l]) => { const x = (B[k] || {}).tutti; return x ? `<div class="calg"><span class="b calm">${l}</span><span class="mono">${x.n}</span><span class="mono">${x.mae != null ? x.mae.toFixed(2) : '—'}</span><span class="mono">${pct(x.p)} → ${pct(x.y)}</span><span class="mono">${x.brier.toFixed(4)}</span></div>` : ''; }).join('')}` : '';
         return `<div class="league">${sp === 'nba' ? 'NBA' : 'Eurolega'} · prova sugli ultimi ${B.giorni} giorni</div>${grp('contorno')}${grp('titolari')}${mins}${dv}
-          <p class="note" style="margin-top:6px">Punti, rimbalzi, assist e triple rifatti come se fosse il giorno della partita, linea alla mediana delle 10 precedenti. Contorno = meno di 28 minuti attesi. Scarto = risultati veri rispetto alle proiezioni (negativo: il modello era troppo alto). ≥55% = quando il modello vedeva l'Over probabile, quanto prevedeva → quanto è uscito. Vecchio = partenza dalla media del ruolo; Nuovo = dalla media recente del giocatore (in uso ora); Recente = come Nuovo, con più peso alle ultime partite. Minuti (stelle ≥32 attesi, titolari ≥28): media pesata delle ultime 10 prima della partita contro i minuti giocati (positivo = ha giocato più del previsto). DvP: errore medio della proiezione e Brier (più bassi = meglio) senza DvP, con il DvP di squadra (quello usato nelle proiezioni) e con il DvP per ruolo (quello mostrato nelle schede); se il DvP serve, l'errore scende.</p>`; }).join('')}
+          <p class="note" style="margin-top:6px">Punti, rimbalzi, assist e triple rifatti come se fosse il giorno della partita, linea alla mediana delle 10 precedenti. Contorno = meno di 28 minuti attesi. Scarto = risultati veri rispetto alle proiezioni (negativo: il modello era troppo alto). ≥55% = quando il modello vedeva l'Over probabile, quanto prevedeva → quanto è uscito. Vecchio = partenza dalla media del ruolo; Nuovo = dalla media recente del giocatore (in uso ora). Minuti (stelle ≥32 attesi, titolari ≥28): media pesata delle ultime 10 prima della partita contro i minuti giocati (positivo = ha giocato più del previsto).</p>`; }).join('')}
       ${(() => { const X = (S.data.soccer || {}).xcheck; if (!X) return '';
         const lab = k => k === 'none' ? 'Nessuna' : k === 's50' ? '50/50' : `Sfav. ${k.slice(1)}%`;
         const pc = x => Math.round(x * 100);
@@ -1912,6 +1919,9 @@ function viewStato() {
         return `<div class="league">Linee vere dei bookmaker (ultimi 75 giorni)</div>` + Object.entries(R).map(([sp, x]) => `
           <div class="calg calh"><span>${esc(SPORT_LABEL[sp] || sp)}</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>
           ${x.b.map(([n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('')}
+          ${x.wfit ? `<div class="calg calh"><span>Con il mercato</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>
+            <div class="calg"><span class="b calm">Peso modello</span><span class="mono">${x.wfit.n}</span><span></span><span class="mono b">${Math.round(x.wfit.w * 100)}%</span><span class="tiny">${x.wfit.n >= 300 ? 'in uso' : 'servono 300'}</span></div>
+            ${x.wfit.b1.map(([n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('')}` : ''}
           ${x.picks ? (() => { const P = x.picks; const rr = (lab, v, n) => v == null ? '' : `<div class="calg"><span class="calm">${lab}</span><span class="mono">${n}</span><span></span><span></span><b class="mono" style="color:${v >= 0 ? 'var(--good)' : 'var(--bad2)'}">${v >= 0 ? '+' : ''}${(v * 100).toFixed(0)}%</b></div>`;
             return `<div class="calg calh"><span>Con valore ≥5%</span><span>N</span><span></span><span>Vinte / attese</span><span>Rend.</span></div>
             <div class="calg"><span class="b calm">Giocate${P.under ? ` <small class="muted">(${P.under} Under)</small>` : ''}</span><span class="mono">${P.n}</span><span></span><span class="mono">${P.w} / ${Math.round(P.exp)}</span><span></span></div>
@@ -3033,10 +3043,12 @@ function viewPlayer(sport, id, g, mq) {
   const H = 120;
   const hitsO = vals.filter(v => v > e.line).length;
   const bern = BERNOULLI.has(m);
-  const kO = e.over ? kelly(e.pOver, e.over, e.push) * S.kellyFrac : 0;
-  const kU = e.under ? kelly(e.pUnder, e.under, e.push) * S.kellyFrac : 0;
-  const evO = e.over ? ev(e.pOver, e.over, e.push) : null;
-  const evU = e.under ? ev(e.pUnder, e.under, e.push) : null;
+  const fOk = e.fair != null && e.src !== 'manuale';
+  const pcO = fOk ? calP(sport, e.pOver, e.fair) : null, pcU = fOk ? calP(sport, e.pUnder, 1 - e.fair) : null;
+  const kO = e.over ? (pcO != null ? kellyC(pcO, e.over, e.push) : kelly(e.pOver, e.over, e.push)) * S.kellyFrac : 0;
+  const kU = e.under ? (pcU != null ? kellyC(pcU, e.under, e.push) : kelly(e.pUnder, e.under, e.push)) * S.kellyFrac : 0;
+  const evO = e.over ? (pcO != null ? evC(pcO, e.over, e.push) : ev(e.pOver, e.over, e.push)) : null;
+  const evU = e.under ? (pcU != null ? evC(pcU, e.under, e.push) : ev(e.pUnder, e.under, e.push)) : null;
   const avg10 = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
   ensureHist();
   const ht = hitTable(sport, p, m, e.line, 'over');
@@ -3058,15 +3070,15 @@ function viewPlayer(sport, id, g, mq) {
       }).join('')}
       <p class="note" style="margin-top:8px">Se il tuo bookmaker paga più della quota giusta, quella linea ha valore.</p></div>`;
   }
-  const sideBox = (side, label, pp, q, e2, k) => {
+  const sideBox = (side, label, pp, q, e2, k, pc) => {
     const ok = q ? playable(pp, q) : false;
     const ulow = sport === 'nfl' && side === 'under' && e2 !== null && e2 < 0.08;
     const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow;
-    const pf = q ? pAdj(pp, q) : null;
+    const pf = pc != null ? pc : q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
-      ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
+      ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round(((S.data.mw || {})[sport] || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
         <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}
         <button class="btn small ${good ? '' : 'ghost'}" data-act="addProp" data-side="${side}">Aggiungi</button>` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
@@ -3154,7 +3166,7 @@ function viewPlayer(sport, id, g, mq) {
           if (e.mu > L && md < L) return `<p class="note" style="margin:0">La media (${e.mu.toFixed(1)}) è sopra la linea ma la mediana (${md}) è sotto: in più di metà delle partite resta sotto ${L}, sono le poche partite molto alte ad alzare la media. Per questo l'Under può avere valore.</p>`;
           if (e.mu < L && md > L) return `<p class="note" style="margin:0">La media (${e.mu.toFixed(1)}) è sotto la linea ma la mediana (${md}) è sopra: in più di metà delle partite supera ${L}, sono le poche partite molto basse ad abbassare la media.</p>`;
           return ''; })()}
-        <div class="grid2">${sideBox('over', bern ? 'Sì' : 'Over ' + e.line, e.pOver, e.over, evO, kO)}${noUnder(sport, m) ? '' : sideBox('under', bern ? 'No' : 'Under ' + e.line, e.pUnder, e.under, evU, kU)}</div>
+        <div class="grid2">${sideBox('over', bern ? 'Sì' : 'Over ' + e.line, e.pOver, e.over, evO, kO, pcO)}${noUnder(sport, m) ? '' : sideBox('under', bern ? 'No' : 'Under ' + e.line, e.pUnder, e.under, evU, kU, pcU)}</div>
         ${S.manual[key] ? '<button class="chip" data-act="clearOdds" style="align-self:flex-start">Ripristina quote automatiche</button>' : ''}
       </div>
       ${altHtml}

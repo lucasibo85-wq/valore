@@ -14,6 +14,7 @@ from . import models
 
 MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
+MW = {}  # peso del modello rispetto al mercato per sport (stimato sulle linee vere); senza stima 0.5
 UNDER_NFL_EXTRA = 0.06  # Under NFL: valore richiesto +6 punti rispetto agli altri (Telegram 12%, track 8%)
 MK_IT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A",
          "blk": "stoppate", "stl": "rubate", "sot": "tiri in porta", "shots": "tiri", "rec_yds": "yard ricevute", "rush_yds": "yard corse",
@@ -102,7 +103,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
                 if sp == "nfl" and "td" not in mk and under and mk not in models.BERNOULLI:
                     sides.append(("under", under, 1 - pm, 1 - fair))
                 for side, q, pm_s, imp in sides:
-                    pb = 0.5 * pm_s + 0.5 * imp
+                    w_ = float(MW.get(sp, 0.5))
+                    pb = w_ * pm_s + (1 - w_) * imp
                     e = pb * q - 1
                     # Under NFL: sulle linee vere il modello era troppo sicuro proprio sugli Under -> soglia piu' alta
                     lo = min_ev + (UNDER_NFL_EXTRA if side == "under" else 0.0)

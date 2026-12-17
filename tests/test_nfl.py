@@ -2,7 +2,8 @@
 
 Dati finti: yard ricevute con varianza vera doppia rispetto a quella del modello (modello troppo sicuro di se').
 Controlli: il fattore stimato e' circa 2, e con la correzione le giocate viste "oltre il 65%" escono come previsto;
-Under NFL con valore +7% non vanno su Telegram (serve +12%), con +14% si'.
+Under NFL con valore +7% non vanno su Telegram (serve +12%), con +14% si'; peso modello/mercato stimato bene
+e usato da Telegram.
 """
 import datetime as dt
 import math
@@ -66,6 +67,29 @@ def main():
         e = pb * q - 1
         got = [c for c in notify.candidates(app_with(q), now) if c.get("side") == "under"]
         check(bool(got) == want, "Under NFL con valore %+.0f%%: %s" % (e * 100, "avviso" if want else "nessun avviso"))
+    # peso modello/mercato: verita' = 30% modello + 70% mercato (NFL) e 85% modello (NBA)
+    for w_true, lo, hi, lab in ((0.3, 0.15, 0.45, "NFL"), (0.85, 0.7, 1.0, "NBA")):
+        rw = []
+        for i in range(3000):
+            pk = rnd.uniform(0.3, 0.7)
+            pmod = min(0.97, max(0.03, pk + rnd.gauss(0, 0.18)))
+            pt = w_true * pmod + (1 - w_true) * pk
+            rw.append((pmod, pk, 1 if rnd.random() < pt else 0))
+        fw = linearch.fit_weight(rw)
+        check(lo <= fw["w"] <= hi, "%s: peso del modello stimato %.2f (vero %.2f)" % (lab, fw["w"], w_true))
+        if lab == "NFL":
+            hi0 = [b for b in fw["b0"] if b[1] >= 0.75]
+            check(hi0 and hi0[-1][1] - hi0[-1][2] > 0.1, "solo modello: fascia alta troppo sicura (%.0f%% -> %.0f%%)" % (hi0[-1][1] * 100, hi0[-1][2] * 100))
+            err = lambda bs: sum(n * abs(p_ - y_) for n, p_, y_ in bs) / sum(n for n, _, _ in bs)
+            check(err(fw["b1"]) < err(fw["b0"]) / 2, "con il mercato: fasce in linea (scarto medio %.1f punti contro %.1f)" % (err(fw["b1"]) * 100, err(fw["b0"]) * 100))
+    # Telegram usa il peso stimato
+    notify.MW = {"nfl": 0.2}
+    try:
+        pb2 = 0.2 * (1 - pm) + 0.8 * 0.6
+        got = [c for c in notify.candidates(app_with(round(1.15 / pb2, 3)), now) if c.get("side") == "under"]
+        check(got and abs(got[0]["p"] - pb2) < 1e-6, "Telegram usa il peso del modello stimato (20%%): probabilita' %.3f" % (got[0]["p"] if got else -1))
+    finally:
+        notify.MW = {}
     print("Tutto a posto.")
 
 

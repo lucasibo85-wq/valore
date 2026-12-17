@@ -649,7 +649,7 @@ def fit_league_offsets(rows, sweeps=25, share=0.5):
 SHARES = (0.5, 0.65, 0.8)
 
 
-def cup_goal_factor(rows, off, share=0.5, k=150.0):
+def cup_goal_factor(rows, off, share=0.5, k=30.0):
     """Le partite tra campionati diversi hanno piu' gol di quanto dice la media generale (nelle coppe si gioca
     piu' aperti e ci sono piu' squilibri): fattore = gol veri / gol previsti, ristretto verso 1 con poche partite."""
     sp = sa = n = 0.0
@@ -671,13 +671,18 @@ def league_holdout(rows_dated, cut, shares=SHARES):
     di livello (share) e senza correzione: gol totali, Over 2.5, vittoria della favorita, gol della sfavorita
     (previsti -> reali) e log-verosimiglianza dei gol (piu' alta = meglio). rows_dated: [(data, riga)]."""
     train = [r for d, r in rows_dated if d < cut]
-    test = [r for d, r in rows_dated if d >= cut]
-    if len(train) < 30 or len(test) < 10:
+    test_d = sorted([(d, r) for d, r in rows_dated if d >= cut], key=lambda x: x[0])
+    if len(train) < 30 or len(test_d) < 20:
         return None
-    out = {"cut": cut, "n_train": len(train), "n_test": len(test), "v": {}}
+    # fattore gol: le forze delle squadre sono quelle di adesso, quindi il fattore va stimato su partite recenti.
+    # Le partite dopo `cut` si dividono a meta': la prima meta' stima il fattore, la seconda (le piu' recenti) verifica
+    half = len(test_d) // 2
+    test_a = [r for _, r in test_d[:half]]
+    test = [r for _, r in test_d[half:]]
+    out = {"cut": cut, "cut2": test_d[half][0], "n_train": len(train), "n_gf": len(test_a), "n_test": len(test), "v": {}}
     for name, sh in [("none", None)] + [("s%d" % round(x * 100), x) for x in shares]:
         off = fit_league_offsets(train, share=sh)[0] if sh is not None else {}
-        gf = cup_goal_factor(train, off, sh) if sh is not None else 1.0  # stimato solo sulle partite vecchie
+        gf = cup_goal_factor(test_a, off, sh) if sh is not None else 1.0
         acc = defaultdict(float)
         for lh, la, mh, ma, hs, as_, w in test:
             d = (off.get(lh, league_prior(lh)) - off.get(la, league_prior(la))) if sh is not None else 0.0
@@ -686,6 +691,7 @@ def league_holdout(rows_dated, cut, shares=SHARES):
             fav_home = eh >= ea
             acc["n"] += 1
             acc["tp"] += eh + ea
+            acc["tp0"] += (eh + ea) / gf
             acc["tr"] += hs + as_
             acc["op"] += pr["o25"]
             acc["or"] += 1 if hs + as_ >= 3 else 0
@@ -696,6 +702,7 @@ def league_holdout(rows_dated, cut, shares=SHARES):
             acc["ll"] += (hs * math.log(max(eh, 1e-9)) - eh - math.lgamma(hs + 1)) + (as_ * math.log(max(ea, 1e-9)) - ea - math.lgamma(as_ + 1))
         n = acc["n"]
         out["v"][name] = {"share": sh, "n": int(n), "gf": round(gf, 3), "tot": [round(acc["tp"] / n, 2), round(acc["tr"] / n, 2)],
+                          "tot0": round(acc["tp0"] / n, 2),
                           "o25": [round(acc["op"] / n, 3), round(acc["or"] / n, 3)], "fav": [round(acc["fp"] / n, 3), round(acc["fr"] / n, 3)],
                           "dog": [round(acc["up"] / n, 2), round(acc["ur"] / n, 2)], "ll": round(acc["ll"] / n, 4)}
     # il modo migliore per i gol (log-verosimiglianza), ma solo tra quelli che non sbagliano il totale piu' della

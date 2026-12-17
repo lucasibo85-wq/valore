@@ -459,7 +459,6 @@ def main():
     for sp in US:
         app[sp] = {"games": [], "players": []}
         hist[sp] = {}
-        props.NFL_VK = float(state.get("nfl_vk", 1.0))  # NFL: distribuzioni allargate (stimato sulle linee vere)
         safe(sp.upper(), props.build, sp, app, us_logs[sp], upcoming, previews, teams, today, hist, matches, calib_factors(state, sp))
         # quote automatiche delle prop (PropLine), se ci sono
         by_g = {}
@@ -524,6 +523,9 @@ def main():
     diag = safe("diagnostica", build_diag, cfg, app, nba_logs, soc_logs, matches, upcoming, state, today) or {}
     diag["calib"] = safe("diagnostica", calib.report, state, today)
     safe("quote d'apertura", opening_odds, app, now)
+    state.pop("nfl_vk", None)  # vecchia correzione NFL (distribuzioni allargate), sostituita dal peso modello/mercato
+    notify.MW = dict(state.get("mkt_w") or {})  # peso modello/mercato per sport (linee vere)
+    app["mw"] = dict(notify.MW)
     safe("avvisi Telegram", notify.run, app, state, now, log)
     if "nfl" in us_logs and us_logs["nfl"]:
         bt = safe("controllo NFL", backtest.nfl, us_logs["nfl"], today)
@@ -540,7 +542,7 @@ def main():
         btb = safe("controllo " + sp_, backtest.basket, lg_, today, sp_)
         if btb:
             app.setdefault("bt", {})[sp_] = btb
-            for k_ in ("vecchio", "nuovo", "recente"):
+            for k_ in ("vecchio", "nuovo"):
                 c_ = (btb.get(k_) or {}).get("contorno")
                 if c_:
                     log("Controllo %s %s (contorno): %d prove, previsto %.0f%% uscito %.0f%%, scarto %+.0f%%" % (
@@ -568,14 +570,17 @@ def main():
     # linee vere dei bookmaker con la proiezione di quel momento: dopo le partite, il controllo che conta davvero
     arch = safe("archivio linee", linearch.snapshot, app, now)
     if arch:
-        real = safe("controllo linee vere", linearch.evaluate, arch, dict(ev_logs))
+        real = safe("controllo linee vere", linearch.evaluate, arch, dict(ev_logs), 0.05, state.get("mkt_w"))
         if real:
             app.setdefault("bt", {})["real"] = real
-            vf = (real.get("nfl") or {}).get("vfit")
-            if vf:
-                state["nfl_vk"] = vf["c"]
-                app["bt"]["nflvk"] = dict(vf, used=float(props.NFL_VK))
-                log("NFL linee vere: varianza x%.2f (su %d prove); sopra il 65%%: prima %s, dopo %s" % (vf["c"], vf["n"], vf["prima"], vf["dopo"]))
+            # peso del modello rispetto al mercato, per sport, stimato sulle linee vere (servono almeno 300 prove)
+            mw = state.setdefault("mkt_w", {})
+            for sp_, x in real.items():
+                wf = x.get("wfit")
+                if wf and wf["n"] >= 300:
+                    mw[sp_] = wf["w"]
+                    log("Linee vere %s: peso del modello %.2f (su %d prove)" % (sp_.upper(), wf["w"], wf["n"]))
+            app["mw"] = dict(mw)
             for sp_, x in real.items():
                 log("Linee vere %s: %s%s%s" % (sp_.upper(),
                     ("%d prove, previsto %.0f%% uscito %.0f%%" % (x["n"], x["p"] * 100, x["y"] * 100)) if "n" in x else "nessun risultato ancora",
@@ -1624,7 +1629,10 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
         log("Coppe tra campionati: %d partite vecchie, %d recenti, in uso divisione %.2f; totale previsto %.2f reale %.2f" % (
             ho["n_train"], ho["n_test"], x_share, ho["v"]["s%d" % round(x_share * 100)]["tot"][0], ho["v"]["s%d" % round(x_share * 100)]["tot"][1]))
     lg_off, lg_n = models.fit_league_offsets(x_rows, share=x_share)
-    x_gf = models.cup_goal_factor(x_rows, lg_off, x_share)  # piu' gol nelle coppe tra campionati diversi
+    # piu' gol nelle coppe tra campionati diversi: stimato sulle partite degli ultimi 150 giorni (le forze delle
+    # squadre sono quelle di adesso: su partite vecchie il confronto non regge)
+    recent_x = [r for d_, r in x_dated if d_ >= iso(today - dt.timedelta(days=150))]
+    x_gf = models.cup_goal_factor(recent_x, lg_off, x_share)
     app["soccer"]["xgf"] = round(x_gf, 3)
     app["soccer"]["lgoff"] = {k: [round(v, 3), round(lg_n.get(k, 0), 1)] for k, v in sorted(lg_off.items(), key=lambda x: -x[1])}
     off_of = lambda lg_: lg_off.get(lg_, models.league_prior(lg_))

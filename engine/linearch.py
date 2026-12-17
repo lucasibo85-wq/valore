@@ -106,13 +106,42 @@ def under_ok(sp, m):
     return sp == "nfl" and "td" not in m
 
 
-def _ev(p_model, fair, odds):
+def _ev(p_model, fair, odds, w=0.5):
+    """EV con la probabilita' mescolata: w * modello + (1 - w) * mercato senza margine (w stimato per sport)."""
     imp = fair if fair else (1 / odds) / 1.05
-    pb = 0.5 * p_model + 0.5 * imp
+    pb = w * p_model + (1 - w) * imp
     return pb * odds - 1, pb
 
 
-def evaluate(arch, logs_by_sport, min_ev=0.05):
+W_GRID = tuple(round(x * 0.05, 2) for x in range(21))
+
+
+def fit_weight(rows):
+    """Peso del modello rispetto al mercato: p = w * modello + (1 - w) * probabilita' giusta dei bookmaker.
+    rows: (p_modello, p_mercato, uscito 1/0). Si sceglie il w con la log-verosimiglianza migliore sulle linee vere.
+    Ritorna {w, n, b0 (fasce solo modello), b1 (fasce con il w scelto)}: fasce = [n, previsto, uscito]."""
+    import math
+    best, bll = 0.5, None
+    for w in W_GRID:
+        ll = 0.0
+        for pm, pk, y in rows:
+            p = min(max(w * pm + (1 - w) * pk, 1e-4), 1 - 1e-4)
+            ll += math.log(p if y else 1 - p)
+        if bll is None or ll > bll:
+            best, bll = w, ll
+
+    def bands(w):
+        out = []
+        for lo, hi in BUCKETS:
+            sel = [(w * pm + (1 - w) * pk, y) for pm, pk, y in rows if lo <= w * pm + (1 - w) * pk < hi]
+            if sel:
+                out.append([len(sel), round(sum(x[0] for x in sel) / len(sel), 3), round(sum(x[1] for x in sel) / len(sel), 3)])
+        return out
+    return {"w": best, "n": len(rows), "b0": bands(1.0), "b1": bands(best)}
+
+
+def evaluate(arch, logs_by_sport, min_ev=0.05, mw=None):
+    mw = mw or {}
     """1) probabilita' del modello alle linee di chiusura contro i risultati (per fascia);
     2) giocate con valore (>= min_ev; Over, e Under dove si giocano: NFL tranne i touchdown): rendimento con la quota migliore, con la quota mediana
        dei bookmaker (piu' vicina a quella che si prende davvero) e con bet365 quando c'e';
@@ -130,7 +159,8 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
     for sp in SPORTS:
         mk = _markets(sp)
         test, picks, clv = [], [], []
-        vfit = []
+        wfit = []
+        W = float(mw.get(sp, 0.5))
         for gid, g in arch.items():
             if g.get("s") != sp:
                 continue
@@ -148,7 +178,7 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
                     if under_ok(sp, m) and f[2]:
                         sides.append(("under", (f[8] if len(f) > 9 and f[8] else f[2]), 1 - po, (1 - fair0) if fair0 else None))
                     for side, odds0, p_side, fair_side in sides:
-                        e0, _ = _ev(p_side, fair_side, odds0)
+                        e0, _ = _ev(p_side, fair_side, odds0, W)
                         if e0 < min_ev or odds0 > 3.5:
                             continue
                         sgn = 1 if side == "over" else -1  # Over: a favore se la linea sale; Under: se scende
@@ -180,16 +210,16 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
                     p = _p_over(m, L, mu, rr)
                     y = 1 if v > L else 0
                     test.append((p, y))
-                    if sp == "nfl" and m not in models.BERNOULLI and "td" not in m:
-                        vfit.append((L, float(mu), rr, float(v_[10]) if len(v_) > 10 and v_[10] else 1.0, y))
                     q_med = med or over
-                    e, pb = _ev(p, fair, q_med)
+                    if fair:
+                        wfit.append((p, float(fair), y))
+                    e, pb = _ev(p, fair, q_med, W)
                     if e >= min_ev and q_med <= 3.5:
                         picks.append((over, q_med, b365, y, pb, "over"))
                     if under_ok(sp, m) and under:
                         med_u = v_[8] if len(v_) > 8 and v_[8] else under
                         b365_u = v_[9] if len(v_) > 9 else None
-                        e, pb = _ev(1 - p, (1 - fair) if fair else None, med_u)
+                        e, pb = _ev(1 - p, (1 - fair) if fair else None, med_u, W)
                         if e >= min_ev and med_u <= 3.5:
                             picks.append((under, med_u, b365_u, 1 - y, pb, "under"))
         if not test and not clv:
@@ -211,8 +241,9 @@ def evaluate(arch, logs_by_sport, min_ev=0.05):
                             "roi": roi(0), "roi_med": roi(1),
                             "roi_b365": round(sum((x[2] - 1) if x[3] else -1 for x in bp) / len(bp), 3) if bp else None,
                             "n_b365": len(bp)}
-        if len(vfit) >= 300:
-            res["vfit"] = fit_variance(vfit)
+        if len(wfit) >= 150:
+            res["wfit"] = fit_weight(wfit)
+        res["w_used"] = W
         if clv:
             n = len(clv)
             dl = [x[1] for x in clv if x[1] != 0]
