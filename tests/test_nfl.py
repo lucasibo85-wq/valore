@@ -90,6 +90,13 @@ def main():
         check(got and abs(got[0]["p"] - pb2) < 1e-6, "Telegram usa il peso del modello stimato (20%%): probabilita' %.3f" % (got[0]["p"] if got else -1))
     finally:
         notify.MW = {}
+    # peso del modello sotto il 15%: per quello sport nessuna giocata su Telegram (nemmeno con valore apparente alto)
+    notify.MW = {"nfl": 0.0}
+    try:
+        got = [c for c in notify.candidates(app_with(1.9), now) if c["sport"] == "nfl"]  # +14% con il solo mercato
+        check(not got, "NFL con peso del modello 0%: nessun avviso, anche con quota molto alta")
+    finally:
+        notify.MW = {}
     print("Tutto a posto.")
 
 

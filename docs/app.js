@@ -457,6 +457,10 @@ function calP(sport, pp, fairSide) {
   return W * pp + (1 - W) * fairSide;
 }
 const evC = (pc, odds, push = 0) => Math.min(pc, 1 - push) * odds + push - 1;
+/** Sport in cui, sulle linee vere, il modello non aggiunge niente al mercato (peso < 15%): nessuna giocata consigliata.
+    L'EV positivo resta solo come informazione: quota sopra la media dei bookmaker. */
+const MIN_W = 0.15;
+const mktOnly = sport => { const W = (S.data.mw || {})[sport]; return W != null && W < MIN_W; };
 function kellyC(pc, odds, push = 0) {
   const p = Math.min(pc, 1 - push), b = odds - 1;
   return b <= 0 ? 0 : Math.max(0, (b * p - (1 - p - push)) / b);
@@ -477,14 +481,15 @@ function evaluateRaw(sport, p, m) {
     const e = pc != null ? evC(pc, o, pr.push) : ev(pp, o, pr.push);
     // Under NFL: sulle linee vere il modello era troppo sicuro sugli Under -> valore solo da +8%
     const ulow = sport === 'nfl' && side === 'under' && e > 0 && e < 0.08;
-    const ok = playable(pp, o) && !ulow;
+    const mo = mktOnly(sport) && pc != null;
+    const ok = playable(pp, o) && !ulow && !mo;
     // prima il lato giocabile con EV positivo, poi l'EV piu' alto
     const rank = x => (x.ev > 0 && x.ok ? 2 : x.ev > 0 ? 1 : 0);
-    const cand = { side, ev: e, odds: o, p: pp, ok, ulow, pc };
+    const cand = { side, ev: e, odds: o, p: pp, ok, ulow, pc, mo };
     if (res.ev === null || rank(cand) > rank(res) || (rank(cand) === rank(res) && e > res.ev)) Object.assign(res, cand);
   }
   if (p.unrel && res.ev !== null) { res.ok = false; res.unrel = true; } // calcio tra campionati diversi: mai valore
-  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow;
+  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow && !res.mo;
   res.pFin = res.pc != null ? res.pc : res.odds ? pAdj(res.p, res.odds) : null;
   if (!cands.length) Object.assign(res, { side: 'over', p: pr.over });
   return res;
@@ -1920,7 +1925,7 @@ function viewStato() {
           <div class="calg calh"><span>${esc(SPORT_LABEL[sp] || sp)}</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>
           ${x.b.map(([n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('')}
           ${x.wfit ? `<div class="calg calh"><span>Con il mercato</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>
-            <div class="calg"><span class="b calm">Peso modello</span><span class="mono">${x.wfit.n}</span><span></span><span class="mono b">${Math.round(x.wfit.w * 100)}%</span><span class="tiny">${x.wfit.n >= 300 ? 'in uso' : 'servono 300'}</span></div>
+            <div class="calg"><span class="b calm">Peso modello</span><span class="mono">${x.wfit.n}</span><span></span><span class="mono b">${Math.round(x.wfit.w * 100)}%</span><span class="tiny">${x.wfit.n < 300 ? 'servono 300' : x.wfit.w < 0.15 ? 'nessuna giocata' : 'in uso'}</span></div>
             ${x.wfit.b1.map(([n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('')}` : ''}
           ${x.picks ? (() => { const P = x.picks; const rr = (lab, v, n) => v == null ? '' : `<div class="calg"><span class="calm">${lab}</span><span class="mono">${n}</span><span></span><span></span><b class="mono" style="color:${v >= 0 ? 'var(--good)' : 'var(--bad2)'}">${v >= 0 ? '+' : ''}${(v * 100).toFixed(0)}%</b></div>`;
             return `<div class="calg calh"><span>Con valore ≥5%</span><span>N</span><span></span><span>Vinte / attese</span><span>Rend.</span></div>
@@ -2989,7 +2994,7 @@ function playerRow(sport, p, m, e, showMk) {
   const val = e.ev !== null && e.ev > 0 && e.ok;
   const bern = BERNOULLI.has(m);
   const sideLbl = bern ? (e.side === 'over' ? 'Sì' : 'No') : (e.side === 'over' ? 'Over' : 'Under');
-  const badge = e.unrel ? `<span class="badge no">Non affidabile</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
+  const badge = e.unrel ? `<span class="badge no">Non affidabile</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
   const proj = bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1);
   const projCol = bern ? 'var(--model)' : (e.side === 'under' ? e.mu < e.line : e.mu > e.line) ? 'var(--good)' : 'var(--text)';
   return `<a class="card pcard ${val ? 'value' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
@@ -3073,13 +3078,14 @@ function viewPlayer(sport, id, g, mq) {
   const sideBox = (side, label, pp, q, e2, k, pc) => {
     const ok = q ? playable(pp, q) : false;
     const ulow = sport === 'nfl' && side === 'under' && e2 !== null && e2 < 0.08;
-    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow;
+    const mo = mktOnly(sport) && pc != null;
+    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo;
     const pf = pc != null ? pc : q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
       ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round(((S.data.mw || {})[sport] || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
-        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
+        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}
         <button class="btn small ${good ? '' : 'ghost'}" data-act="addProp" data-side="${side}">Aggiungi</button>` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
   };

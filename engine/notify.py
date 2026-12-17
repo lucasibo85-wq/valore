@@ -15,6 +15,7 @@ from . import models
 MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
 MW = {}  # peso del modello rispetto al mercato per sport (stimato sulle linee vere); senza stima 0.5
+MIN_W = 0.15  # sotto questo peso il modello non aggiunge niente al mercato: niente valore ne' avvisi per quello sport
 UNDER_NFL_EXTRA = 0.06  # Under NFL: valore richiesto +6 punti rispetto agli altri (Telegram 12%, track 8%)
 MK_IT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A",
          "blk": "stoppate", "stl": "rubate", "sot": "tiri in porta", "shots": "tiri", "rec_yds": "yard ricevute", "rush_yds": "yard corse",
@@ -81,6 +82,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):
             t = t_of.get(p_["g"], "")
+            if float(MW.get(sp, 0.5)) < MIN_W:
+                break  # sport in cui il modello non batte il mercato: le "giocate" sarebbero solo differenze di quota
             if p_.get("unrel") or not (t0 < t[:16] <= t1) or (p_.get("st") or "").lower().startswith(("out", "doubt", "assente")):
                 continue
             for mk, row in (p_.get("odds") or {}).items():
