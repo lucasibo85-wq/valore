@@ -58,6 +58,7 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
         od = m.get("odds")
         if m.get("unrel"):
             continue  # squadre di campionati diversi con stima grezza: niente valore
+        xl_draw = bool(m.get("xl"))  # campionati diversi: totale gol ancora da verificare -> niente pareggio
         if not od or not (t0 < m["t"][:16] <= t1) or m.get("p1") is None or not all(od[:3]):
             continue
         inv = [1 / od[i] for i in range(3)]
@@ -66,6 +67,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
             q = od[i]
             pb = 0.5 * p + 0.5 * inv[i] / tot
             e = pb * q - 1
+            if xl_draw and i == 1:
+                continue
             if min_ev <= e <= MAX_EV and q <= MAX_ODDS_TEAM:
                 out.append({"k": "%s|1x2|%d" % (m["id"], i), "e": e, "t": m["t"], "sport": "soccer", "g": m["id"], "kind": "1x2",
                             "side": LABEL_1X2[i], "q": q, "p": pb, "label": "%s – %s: %s" % (m["h"], m["a"], LABEL_1X2[i]),

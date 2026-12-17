@@ -681,6 +681,10 @@ def league_holdout(rows_dated, cut, shares=SHARES):
         out["v"][name] = {"share": sh, "n": int(n), "tot": [round(acc["tp"] / n, 2), round(acc["tr"] / n, 2)],
                           "o25": [round(acc["op"] / n, 3), round(acc["or"] / n, 3)], "fav": [round(acc["fp"] / n, 3), round(acc["fr"] / n, 3)],
                           "dog": [round(acc["up"] / n, 2), round(acc["ur"] / n, 2)], "ll": round(acc["ll"] / n, 4)}
-    best = max((k for k in out["v"] if k != "none"), key=lambda k: out["v"][k]["ll"])
+    # il modo migliore per i gol (log-verosimiglianza), ma solo tra quelli che non sbagliano il totale piu' della
+    # divisione meta'-meta': una divisione che abbassa troppo i totali gonfia pareggi e Under
+    terr = lambda k: abs(out["v"][k]["tot"][0] - out["v"][k]["tot"][1])
+    ok = [k for k in out["v"] if k != "none" and terr(k) <= terr("s50") + 0.02]
+    best = max(ok, key=lambda k: out["v"][k]["ll"])
     out["best"] = best
     return out

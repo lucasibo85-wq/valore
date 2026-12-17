@@ -133,6 +133,14 @@ def main():
     check(ho["best"] != "s50", "totali gonfiati con la divisione meta'-meta': scelta la divisione %s" % ho["best"])
     check(err(ho["best"]) < err("s50"), "gol totali piu' vicini al reale (%.2f contro %.2f di scarto)" % (err(ho["best"]), err("s50")))
     check(ho["v"]["s50"]["ll"] > ho["v"]["none"]["ll"], "la correzione per campionato batte nessuna correzione sulle partite non viste")
+    terr = lambda k: abs(ho["v"][k]["tot"][0] - ho["v"][k]["tot"][1])
+    check(terr(ho["best"]) <= terr("s50") + 0.02, "la divisione scelta non sbaglia il totale piu' della meta'-meta'")
+    # campionati diversi: niente avvisi sul pareggio finche' il totale dei gol e' in verifica
+    app2 = {"soccer": {"matches": [{"id": "x1", "t": (TODAY + dt.timedelta(days=1)).isoformat() + "T20:00", "h": "Ajax", "a": "Getafe",
+                                    "lg": "uefa.europa", "p1": 0.40, "px": 0.31, "p2": 0.29, "odds": [2.3, 4.2, 3.2, "bet365"],
+                                    "xl": ["ned.1", "esp.1", -0.05]}], "players": []}, "leagues": {}}
+    c2 = notify.candidates(app2, dt.datetime.combine(TODAY, dt.time(12, 0)), hours=72, min_ev=0.0)
+    check(not [c for c in c2 if c["side"] == "X"], "Ajax-Getafe (campionati diversi): nessun avviso sul pareggio con EV alto")
     print("Tutto a posto.")
 
 

@@ -1204,7 +1204,7 @@ function viewMarketRank(sport) {
     const e = q ? ev(r[3], q) : null;
     const diff = base !== null ? r[3] - base : 0;
     const okH = !h2h || h2h[0] / h2h[1] >= 0.4;
-    const good = r[3] >= 0.55 && okH && (q ? isValue(r[3], q) : diff >= 0.06 && qMin(r[3]) !== null);
+    const good = r[3] >= 0.55 && okH && !xlBlock(m, r[0]) && (q ? isValue(r[3], q) : diff >= 0.06 && qMin(r[3]) !== null);
     rows.push({ m, r, q, e, base, h2h, diff, good, score: diff + (e !== null ? e : 0) + (h2h ? 0.05 * (h2h[0] / h2h[1] - 0.5) : 0) });
   }
   const sk = S.mrSort || 'prob';
@@ -1354,6 +1354,9 @@ function matchOdds(m) {
   }
   return null;
 }
+/** Campionati diversi: il totale dei gol e' ancora in verifica -> pareggio, Under e simili senza valore (EV in grigio) */
+const LOWTOT = /^(x|u\d+|ng|x\+u25|ng\+u25|1x\+u35|x2\+u35|mg0-2|mg1-2|[12]t(x|ng|u\d+|hu\d+|au\d+)|hu\d+|au\d+)$/i;
+const xlBlock = (m, k) => !!(m && m.xl && LOWTOT.test(k));
 function matchValue(m) {
   if (m.unrel) return { best: null, side: null }; // stima non affidabile: nessun valore, nemmeno con quote scritte a mano
   if (m.mk) {
@@ -1361,7 +1364,7 @@ function matchValue(m) {
     const out = { best: null, side: null };
     for (const [k, g, l, p] of m.mk) {
       const q = od[k];
-      if (!q || !playable(p, q)) continue;
+      if (!q || !playable(p, q) || xlBlock(m, k)) continue;
       const e = ev(p, q);
       if (out.best === null || e > out.best) Object.assign(out, { best: e, side: l });
     }
@@ -1371,7 +1374,7 @@ function matchValue(m) {
   const out = { best: null, side: null };
   if (!o || m.p1 == null) return out;
   for (const [side, p, q] of [['1', m.p1, o.o1], ['X', m.px, o.ox], ['2', m.p2, o.o2]]) {
-    if (!q || !playable(p, q)) continue;
+    if (!q || !playable(p, q) || xlBlock(m, side)) continue;
     const e = ev(p, q);
     if (out.best === null || e > out.best) Object.assign(out, { best: e, side });
   }
@@ -1386,7 +1389,7 @@ function gameRow(o) {
     <div class="gk">${live ? `<b class="lv">${esc(L.ten ? 'LIVE' : (L.clock || 'LIVE'))}</b><span>${L.ten ? esc(L.sc || '') : esc(L.hs) + '–' + esc(L.as)}</span>`
       : `<b>${esc((fmtTime(o.t).match(/\d\d:\d\d$/) || [''])[0])}</b>${o.top ? `<span>${esc(o.top)}</span>` : ''}`}${o.badge ? `<span class="vb">${esc(o.badge)}</span>` : ''}${o.warn ? `<span class="vb vw">⚠ ${esc(o.warn)}</span>` : ''}</div>
     <div class="gt">${o.teams.map((n, i) => `<div class="team">${teamBadge(n, (o.logos || [])[i])}<span class="tn"><span class="nm">${esc(n)}</span>${formDotsR((o.forms || [])[i])}</span></div>`).join('')}</div>
-    <div class="go">${o.cells.map(c => { const val = c.q && isValue(c.p, c.q); return `<span class="oc ${val ? 'val' : ''}">${c.lab ? `<i>${c.lab}</i>` : ''}<b>${c.q ? c.q.toFixed(2) : pct(c.p)}${moveArrow(c.q, c.o)}</b><small>${c.q ? pct(c.p) : 'modello'}</small></span>`; }).join('')}</div>
+    <div class="go">${o.cells.map(c => { const val = c.q && !c.blk && isValue(c.p, c.q); return `<span class="oc ${val ? 'val' : ''}">${c.lab ? `<i>${c.lab}</i>` : ''}<b>${c.q ? c.q.toFixed(2) : pct(c.p)}${moveArrow(c.q, c.o)}</b><small>${c.q ? pct(c.p) : 'modello'}</small></span>`; }).join('')}</div>
 </a>`;
 }
 /** Forma recente come su bet365: pallini verdi (vittoria), grigi (pareggio), rossi (sconfitta); l'ultima partita a destra, sottolineata */
@@ -1445,7 +1448,7 @@ function bestTm(sp, g) {
   let best = null;
   for (const [k, grp, lab, p] of g.mk) {
     const q = od[k];
-    if (!q || !isValue(p, q)) continue;
+    if (!q || !isValue(p, q) || xlBlock(g, k)) continue;
     const e = ev(p, q);
     if (!best || e > best.e) best = { k, lab, p, q, e };
   }
@@ -1644,7 +1647,7 @@ function matchRow(m, lgName) {
   const o = matchOdds(m);
   const v = matchValue(m);
   return gameRow({ href: `#/partita/${esc(m.id)}`, t: m.t, id: m.id, top: lgName && lgName.length <= 14 ? lgName : (lgName || '').split(' ').map(w => w[0]).join('').slice(0, 4),
-    teams: [m.h, m.a], forms: [m.fh, m.fa], logos: m.hi ? [teamLogo('soccer', m.hi), teamLogo('soccer', m.ai)] : [], cells: m.p1 == null ? [] : [['1', m.p1, o && o.o1, 0], ['X', m.px, o && o.ox, 1], ['2', m.p2, o && o.o2, 2]].map(([lab, p, q, i]) => ({ lab, p, q, o: m.oo && !S.manual['soccer|match|' + m.id] ? m.oo[i] : null })),
+    teams: [m.h, m.a], forms: [m.fh, m.fa], logos: m.hi ? [teamLogo('soccer', m.hi), teamLogo('soccer', m.ai)] : [], cells: m.p1 == null ? [] : [['1', m.p1, o && o.o1, 0], ['X', m.px, o && o.ox, 1], ['2', m.p2, o && o.o2, 2]].map(([lab, p, q, i]) => ({ lab, p, q, blk: xlBlock(m, lab), o: m.oo && !S.manual['soccer|match|' + m.id] ? m.oo[i] : null })),
     badge: v.best !== null && v.best > 0 ? sgn(v.best) : '', warn: m.unrel ? 'non affid.' : '' });
 }
 function matchCard(m, lgName) {
@@ -1652,7 +1655,7 @@ function matchCard(m, lgName) {
   const v = matchValue(m);
   const cells = m.p1 == null ? '<div class="small muted">Storico insufficiente per il modello squadre.</div>' :
     `<div class="grid3">${[['1', m.p1, o && o.o1], ['X', m.px, o && o.ox], ['2', m.p2, o && o.o2]].map(([s, p, q]) => {
-      const val = isValue(p, q);
+      const val = isValue(p, q) && !xlBlock(m, s);
       return `<div class="cell ${val ? 'value' : ''}"><div class="row between tiny muted"><span>${s}</span><span>${q ? pct(1 / q) : ''}</span></div>
         <span class="mono b" style="font-size:18px">${q ? q.toFixed(2) : '—'}</span>
         <div class="bar"><div style="width:${(p * 100).toFixed(0)}%;background:${val ? 'var(--accent)' : 'var(--model)'}"></div></div>
@@ -1698,11 +1701,11 @@ function viewMatch(id) {
   const rowHtml = ([k, g, label, p]) => {
     const q = odds[k];
     const e = q ? ev(p, q) : null;
-    if (m.unrel) {
-      // quota scritta a mano in una partita non affidabile: EV in grigio, niente evidenziazione
+    if (m.unrel || xlBlock(m, k)) {
+      // partita non affidabile, o pareggio/Under tra campionati diversi: EV in grigio, niente evidenziazione
       return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · non affidabile</b>` : ''}</span></div>
+        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : 'gol tra campionati in verifica'}</b>` : ''}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:var(--muted)"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
       <button class="iconbtn" style="width:44px;height:38px" aria-label="Aggiungi ${esc(label)}" data-act="addTm" data-id="${esc(m.id)}" data-k="${esc(k)}">+</button></div>`;
@@ -1721,7 +1724,7 @@ function viewMatch(id) {
   const open = S.mOpen || (S.mOpen = {});
   const acc = groups.map(g => {
     const rs = m.mk.filter(x => tmGroupOf(x[1]) === g && !MAIN.includes(x[0]));
-    const best = m.unrel ? -1 : rs.reduce((b, x) => { const q = odds[x[0]]; return q && isValue(x[3], q) ? Math.max(b, ev(x[3], q)) : b; }, -1);
+    const best = m.unrel ? -1 : rs.reduce((b, x) => { const q = odds[x[0]]; return q && !xlBlock(m, x[0]) && isValue(x[3], q) ? Math.max(b, ev(x[3], q)) : b; }, -1);
     const isOpen = !!open[g];
     return `<div class="accd ${isOpen ? 'open' : ''}"><button class="acch" data-act="mAcc" data-v="${esc(g)}"><span>${esc(g === 'Principali' ? 'Altre linee (doppia chance, under/over…)' : g)}</span>
       <span class="row" style="gap:6px">${best > 0 ? `<span class="badge val">${sgn(best)}</span>` : ''}<small class="muted">${rs.length}</small><b class="chev">›</b></span></button>
@@ -2244,7 +2247,7 @@ function buildDailyRaw() {
       const grp = sp === 'soccer' ? m.lg : sp;
       let best = null;
       for (const [k, gname, label, p] of m.mk) {
-        if (sp === 'soccer' ? !DG_TEAM_KEYS.includes(k) : !DG_US_KEYS.test(k)) continue;
+        if (sp === 'soccer' ? !DG_TEAM_KEYS.includes(k) || xlBlock(m, k) : !DG_US_KEYS.test(k)) continue;
         const q = od[k];
         const arr = (med[grp] || {})[k] || [];
         const base = arr.length >= 4 ? median(arr) : null;
@@ -2364,7 +2367,7 @@ function recapPicks() {
       let best = null;
       for (const [k, grp, lab, p] of g.mk) {
         const q = od[k];
-        if (!q || !isValue(p, q)) continue;
+        if (!q || !isValue(p, q) || xlBlock(g, k)) continue;
         const e = ev(p, q);
         if (!best || e > best.e) best = { k, lab, p, q, e };
       }

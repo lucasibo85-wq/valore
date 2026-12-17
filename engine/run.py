@@ -1614,6 +1614,9 @@ def build_soccer(app, logs, matches, upcoming, previews, teams, today, odds_cach
     if ho:
         ho["used"] = x_share
         app["soccer"]["xcheck"] = ho
+        app.setdefault("bt", {})["xcheck"] = ho  # anche in backtest.json dell'archivio (leggibile senza password)
+        log("Coppe tra campionati: %d partite vecchie, %d recenti, in uso divisione %.2f; totale previsto %.2f reale %.2f" % (
+            ho["n_train"], ho["n_test"], x_share, ho["v"]["s%d" % round(x_share * 100)]["tot"][0], ho["v"]["s%d" % round(x_share * 100)]["tot"][1]))
     lg_off, lg_n = models.fit_league_offsets(x_rows, share=x_share)
     app["soccer"]["lgoff"] = {k: [round(v, 3), round(lg_n.get(k, 0), 1)] for k, v in sorted(lg_off.items(), key=lambda x: -x[1])}
     off_of = lambda lg_: lg_off.get(lg_, models.league_prior(lg_))
