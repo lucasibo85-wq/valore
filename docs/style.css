@@ -164,12 +164,12 @@ details.how p.note{margin-top:4px}
 .hs>span{font-weight:800;color:var(--muted);font-size:14px}
 .hs img{position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:100%;width:auto;object-fit:cover}
 .pcard{gap:10px;padding:12px 12px 12px}
-.pname{font-size:16px;font-weight:800;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pname{font-size:15px;font-weight:800;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
 .pname small{font-size:11px;font-weight:600;color:var(--muted);margin-left:2px}
-.pline{font-size:15px;color:var(--text2)}
+.pline{font-size:13px;color:var(--text2)}
 .pk{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:48px}
-.pk span{font-size:10px;color:var(--muted);letter-spacing:.06em}
-.pk b{font-family:var(--mono);font-size:17px}
+.pk span{font-size:9px;color:var(--muted);letter-spacing:.06em}
+.pk b{font-family:var(--mono);font-size:15px}
 .hc6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
 .hc{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
 .hc span{font-size:10px;color:var(--muted);font-weight:600}

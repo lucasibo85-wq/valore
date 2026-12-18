@@ -3005,7 +3005,10 @@ function playerRow(sport, p, m, e, showMk) {
         ${p.st ? `<span class="tiny" style="color:var(--book)">${esc(p.st)}</span>` : ''}${sport === 'soccer' && p.lu ? (p.ps >= 0.9 ? '<span class="tiny" style="color:var(--good);font-weight:700">Titolare ✓</span>' : p.ps < 0.3 ? '<span class="tiny" style="color:var(--bad2);font-weight:700">In panchina</span>' : '') : ''}</div>
       <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}${(() => { const o0 = (p.oo || {})[m]; return o0 && e.side === 'over' && e.src && e.src !== 'manuale' && Number(o0[0]) === Number(e.line) ? moveArrow(e.over, o0[1]) : ''; })()}</b></div>
       <div class="pk"><span>PROIEZ.</span><b style="color:${projCol}">${proj}</b></div></div>
-    ${badge || isB(sport) ? `<div class="row" style="gap:6px;align-items:center">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span>${(() => { const x = mxGrade(sport, p, m); return x ? `<span class="tiny muted" style="margin-left:auto">Matchup</span>${mxBadge(x)}` : ''; })()}</div>` : ''}
+    <div class="row" style="gap:6px;align-items:center">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span>${(() => { const x = mxGrade(sport, p, m); return x ? `<span class="tiny muted" style="margin-left:auto">Matchup</span>${mxBadge(x)}` : '<span style="margin-left:auto"></span>'; })()}${(() => {
+      const sd = e.side || 'over';
+      return favBtn({ sport, g: p.g, pid: p.id, m, side: sd, line: e.line, label: `${p.n} ${sideTxt(m, sd, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` }, 'width:34px;height:34px;flex-shrink:0');
+    })()}</div>
     ${hitChips(sport, p, m, e.line, e.side)}</a>`;
 }
 function playerRowOld(sport, p, m, e, showMk) {
