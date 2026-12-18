@@ -9,7 +9,7 @@ const MARKETS = {
     ['pts', 'Punti', ['pts']], ['reb', 'Rimbalzi', ['reb']], ['ast', 'Assist', ['ast']],
     ['fg3m', 'Triple', ['fg3m']], ['blk', 'Stoppate', ['blk']], ['stl', 'Rubate', ['stl']],
     ['pra', 'P+R+A', ['pts', 'reb', 'ast']], ['pr', 'P+R', ['pts', 'reb']], ['pa', 'P+A', ['pts', 'ast']],
-    ['ra', 'R+A', ['reb', 'ast']], ['sb', 'Rub+Stop', ['stl', 'blk']],
+    ['ra', 'R+A', ['reb', 'ast']],
     ['dd', 'Doppia doppia', ['pts', 'reb', 'ast', 'stl', 'blk']], ['tdd', 'Tripla doppia', ['pts', 'reb', 'ast', 'stl', 'blk']],
     ['q1p', '1Q Punti', ['q1p']], ['q1r', '1Q Rimbalzi', ['q1r']], ['q1a', '1Q Assist', ['q1a']],
   ],
@@ -52,7 +52,7 @@ const DD_NEED = { dd: 2, tdd: 3 };
 /* Giocate "reali": senza la quota del bookmaker si propongono solo i mercati che i siti italiani offrono davvero
    (niente palle perse), con linee che esistono (i punti del 1° quarto non partono da 0.5) e solo per chi gioca minuti veri. */
 const REAL_MK = {
-  nba: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl', 'sb', 'q1p', 'q1r', 'q1a'],
+  nba: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl', 'q1p', 'q1r', 'q1a'],
   eul: ['pts', 'reb', 'ast', 'fg3m'],
   soccer: ['sot', 'shots', 'card', 'g', 'goa', 'fc', 'fs'],
   nfl: ['pass_yds', 'pass_td', 'pass_cmp', 'rush_yds', 'rush_att', 'rec', 'rec_yds', 'rr_yds', 'td'],
@@ -622,8 +622,7 @@ function setOutcome(b, outcome, cash) {
 }
 function updateBadge() {
   const c = $('#slipCount');
-  if (!c) return;
-  c.hidden = !S.slip.length; c.textContent = S.slip.length;
+  if (c) { c.hidden = !S.slip.length; c.textContent = S.slip.length; }
   const f = $('#favCount');
   if (f) { f.hidden = !S.favs.length; f.textContent = S.favs.length; }
 }
@@ -764,7 +763,7 @@ function viewFavs() {
           ${e !== null ? `<span class="badge ${e > 0.15 ? 'warn' : e > 0 ? 'val' : 'no'}">EV ${sgn(e)}</span>` : ''}
           <button class="favbtn on" data-act="favDel" data-i="${i}" aria-label="Togli dai preferiti: ${esc(f.label)}">${ICON_HEART(true)}</button></div>
         ${liveProgress(f)}
-        ${n.odds && n.p != null ? `<button class="btn small ghost" data-act="favSlip" data-i="${i}">Aggiungi alla schedina @${n.odds.toFixed(2)}</button>` : ''}
+        ${n.odds && n.p != null ? `` : ''}
       </div>`;
     }).join('');
     return `<div class="card" style="gap:0"><div class="row between" style="padding-bottom:8px;gap:8px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
@@ -1030,15 +1029,14 @@ function route() {
 }
 function render(opts) {
   const { parts, q } = route();
-  const tab = ['giocatori', 'g', 'p', 'cerca', 'incolla'].includes(parts[0]) ? 'giocatori' : ['schedina', 'chicche', 'preferiti'].includes(parts[0]) ? parts[0]
-    : parts[0] === 'roi' ? 'schedina' : !parts[0] ? 'oggi' : 'partite';
+  const tab = ['giocatori', 'g', 'p', 'cerca', 'incolla'].includes(parts[0]) ? 'giocatori' : ['chicche', 'preferiti'].includes(parts[0]) ? parts[0]
+    : ['bankroll', 'schedina', 'roi'].includes(parts[0]) ? 'bankroll' : !parts[0] ? 'oggi' : 'partite';
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   document.body.dataset.page = parts[0] || 'oggi'; // per l'impaginazione larga sul computer
   updateBadge();
   const v = $('#view');
   let html;
-  if (parts[0] === 'schedina') html = viewSlip();
-  else if (parts[0] === 'roi') html = viewRoi();
+  if (['bankroll', 'schedina', 'roi'].includes(parts[0])) html = viewBank();
   else if (S.needCode) html = viewLock();
   else if (S.error) html = header('Valore', 'Statistiche → probabilità') + `</header><main><div class="empty">${esc(S.error)}</div></main>`;
   else if (!S.data) html = `<main style="padding-top:24px">${'<div class="skel"><i></i><i></i><i></i></div>'.repeat(7)}</main>`;
@@ -1253,7 +1251,7 @@ function viewMarketRank(sport) {
       <div class="mr-act">${x.good ? '<span class="badge val">Consigliata</span>' : '<span></span>'}
         <input inputmode="decimal" placeholder="quota" aria-label="Quota ${esc(label)} ${esc(title(x.m))}" data-act="tmOdds" data-sp="${sport}" data-id="${esc(x.m.id)}" data-k="${esc(x.r[0])}" value="${x.q || ''}">
         ${favBtn(fs, 'width:38px;height:38px')}
-        <button class="iconbtn" style="width:42px;height:38px" aria-label="Aggiungi alla schedina" data-act="addTm" data-sp="${sport}" data-id="${esc(x.m.id)}" data-k="${esc(x.r[0])}" ${x.q ? '' : 'disabled'}>+</button></div></div>`;
+        </div></div>`;
   }).join('');
   const controls = `<div class="chips">${list.map(([k, l]) => `<button class="chip ${k === key ? 'on' : ''}" data-act="mrKey" data-v="${k}">${esc(l)}</button>`).join('')}</div>
     <div class="chips">${[['oggi', 'Oggi'], ['domani', 'Domani'], ['tutte', 'Tutte']].map(([k, l]) => `<button class="chip ${day === k ? 'on' : ''}" data-act="mrDay" data-v="${k}">${l}</button>`).join('')}
@@ -1544,7 +1542,7 @@ function autoMultiCard(picks) {
     <div class="card" style="gap:8px"><div class="frow"><span class="small muted">Quota</span>${[2, 3, 5, 8].map(t => `<button class="chip ${T === t ? 'on' : ''}" data-act="multiT" data-v="${t}">~${t.toFixed(2)}</button>`).join('')}
       <input class="inp mtq ${[2, 3, 5, 8].includes(T) ? '' : 'on'}" data-act="multiTc" inputmode="decimal" placeholder="altra" value="${[2, 3, 5, 8].includes(T) ? '' : T}" aria-label="Quota a scelta"></div>
     ${M ? `${M.legs.map(x => `<a class="row between" href="${x.href}" style="gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(x.title)}</b> · <span style="color:var(--accent)">${esc(x.pick)}</span></span><span class="mono small b">${x.q.toFixed(2)}</span></a>`).join('')}
-      <div class="row between"><span class="small">Quota totale <b class="mono">${M.q.toFixed(2)}</b> · probabilità <b>${pct(M.p)}</b></span><button class="btn small" data-act="multiAdd">In schedina</button></div>
+      <div class="row between"><span class="small">Quota totale <b class="mono">${M.q.toFixed(2)}</b> · probabilità <b>${pct(M.p)}</b></span></div>
       <p class="note" style="margin:0">Una giocata per partita (niente esiti collegati), le più probabili tra quelle con valore.</p>`
       : '<p class="note" style="margin:0">Non ci sono abbastanza giocate con valore oggi per arrivare a questa quota.</p>'}</div>`;
 }
@@ -1729,14 +1727,14 @@ function viewMatch(id) {
         <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : 'gol tra campionati in verifica'}</b>` : ''}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:var(--muted)"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
-      <button class="iconbtn" style="width:44px;height:38px" aria-label="Aggiungi ${esc(label)}" data-act="addTm" data-id="${esc(m.id)}" data-k="${esc(k)}">+</button></div>`;
+      </div>`;
     }
     return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
         <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${evTag(p, q, e)}${(() => { const ix = ['1', 'X', '2'].indexOf(k); const o0 = ix >= 0 && m.oo ? m.oo[ix] : null; return o0 && q && Math.abs(q / o0 - 1) >= 0.03 ? ` · apertura ${(+o0).toFixed(2)} ${q < o0 ? '▼' : '▲'}` : ''; })()}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:${q && isValue(p, q) ? 'var(--accent)' : 'var(--model)'}"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
-      <button class="iconbtn" style="width:44px;height:38px;${q && isValue(p, q) ? 'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)' : ''}" aria-label="Aggiungi ${esc(label)}" data-act="addTm" data-id="${esc(m.id)}" data-k="${esc(k)}">+</button></div>`;
+      </div>`;
   };
   // in primo piano solo i mercati principali; tutto il resto in tendine che si aprono a richiesta
   const MAIN = ['1', 'X', '2', 'o25', 'u25', 'gg', 'ng'];
@@ -1758,7 +1756,7 @@ function viewMatch(id) {
       <div class="kv"><span>Cartellini attesi</span><span class="model">${m.mk_k ? m.mk_k.toFixed(1) : '—'}</span></div></div>`;
   return header(`${lgFlag(m.lg)} ${lg}`, fmtTime(m.t), '#/partite', '', 'slim') + `</header><main>
     ${matchHero('soccer', m)}${liveCard('soccer', m)}<div class="card" style="gap:10px">${xlNote(m)}${info}
-      <p class="note">Scrivi la quota del tuo bookmaker accanto al mercato: l'app calcola il valore (EV). Il + aggiunge la giocata alla schedina.${m.odds && m.odds[3] ? ' Quote 1X2 automatiche: ' + esc(m.odds[3]) + '.' : ''}</p></div>
+      <p class="note">Scrivi la quota del tuo bookmaker accanto al mercato: l'app calcola il valore (EV).${m.odds && m.odds[3] ? ' Quote 1X2 automatiche: ' + esc(m.odds[3]) + '.' : ''}</p></div>
     ${list}
     ${h2hCard('soccer', m)}
     ${standCard(m)}
@@ -2005,7 +2003,7 @@ function marketRows(sport, m, rows, odds) {
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:${q && isValue(p, q) ? 'var(--accent)' : 'var(--model)'}"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-sp="${sport}" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}"
         style="height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font:700 14px var(--mono);width:100%;color:var(--text)">
-      <button class="iconbtn" style="width:44px;height:38px;${q && isValue(p, q) ? 'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)' : ''}" aria-label="Aggiungi ${esc(label)}" data-act="addTm" data-sp="${sport}" data-id="${esc(m.id)}" data-k="${esc(k)}" ${q ? '' : 'disabled'}>+</button></div>`;
+      </div>`;
   }).join('');
 }
 function groupChips(groups, grp) {
@@ -2360,7 +2358,7 @@ function dgCard(c, i) {
       <input inputmode="decimal" placeholder="quota" aria-label="Quota del tuo bookmaker per ${esc(c.title)} ${esc(c.pick)}" data-act="dgOdds" data-i="${i}" value="${c.q || ''}"
         style="height:40px;width:76px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font:700 14px var(--mono);color:var(--text)">
       ${favBtn(fs, 'width:40px;height:40px')}
-      <button class="iconbtn" style="width:44px;height:40px;${e !== null && e > 0 ? 'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)' : ''}" aria-label="Aggiungi alla schedina" data-act="dgAdd" data-i="${i}" ${c.q ? '' : 'disabled'}>+</button></div></div>`;
+      </div></div>`;
 }
 function viewDaily(D) {
   S.daily = D.picks;
@@ -2371,7 +2369,7 @@ function viewDaily(D) {
     html += `<div class="card" style="gap:8px;border-color:var(--accent)"><div class="row between"><h2>Multipla del giorno</h2><span class="badge val">${pct(pTot)}</span></div>
       ${D.multi.map(c => `<a href="${c.href}" class="row between" style="padding:6px 0;border-top:1px solid var(--line);gap:8px"><span class="small" style="min-width:0"><b>${esc(c.title)}</b> · ${esc(c.pick)}</span><span class="mono small model b">${pct(c.p)}</span></a>`).join('')}
       <span class="small" style="color:var(--text2)">Quota giusta totale ${(1 / pTot).toFixed(2)}: conviene se il bookmaker paga almeno <b class="mono">${(1.1 / pTot).toFixed(2)}</b>.</span>
-      <button class="btn small ghost" data-act="dgMulti">Metti le ${D.multi.length} giocate in schedina (scrivi prima le quote)</button></div>`;
+      </div>`;
   }
   html += D.picks.map(dgCard).join('');
   return html;
@@ -2479,11 +2477,13 @@ function viewRecap() {
         <span class="tiny" style="color:var(--text2)">Quota <b class="mono">${x.q.toFixed(2)}</b> · modello ${pct(x.p)} · valore ${sgn(x.e)}${res(x)}</span></span>${badge(x.out)}</div></div>`).join('')}`;
 }
 function chSeg(tab, C) {
-  return `<div class="chips">${[['giorno', 'Oggi'], ['occ', 'Occasioni'], ['valore', 'Valore'], ['errori', 'Errori'], ['ieri', 'Ultime 24h'], ['storico', '30 giorni']].map(([k, l]) =>
-    `<button class="chip ${tab === k ? 'on' : ''}" data-act="chTab" data-v="${k}">${l}${['giorno', 'ieri', 'storico'].includes(k) ? '' : ' (' + (k === 'occ' ? occasions() : C[k]).length + ')'}</button>`).join('')}</div>`;
+  return `<div class="chips">${[['giorno', 'Oggi'], ['occ', 'Occasioni'], ['ieri', 'Ieri'], ['storico', '30 giorni']].map(([k, l]) =>
+    `<button class="chip ${tab === k ? 'on' : ''}" data-act="chTab" data-v="${k}">${l}</button>`).join('')}</div>`;
 }
 function viewChicche() {
-  const C = buildChicche();
+  // schede rimaste: Oggi, Occasioni, Ieri, 30 giorni (Valore ed Errori tolte)
+  if (!['giorno', 'occ', 'ieri', 'storico'].includes(S.chTab)) S.chTab = 'giorno';
+  const C = {};
   const tab = S.chTab;
   const D = tab === 'giorno' ? buildDaily() : null;
   if (tab === 'storico') {
@@ -2511,7 +2511,7 @@ function viewChicche() {
   const rows = list.map((c, i) => `<div class="card" style="gap:8px">
       <div class="row between" style="align-items:flex-start"><a href="${c.href}" style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:15px">${esc(c.title)}</span>
         <span class="small" style="color:var(--text2)">${c.sub}</span><span class="tiny muted">${esc(c.ctx)}</span></a>${c.badge}</div>
-      <div class="row" style="gap:8px">${c.sel && c.sel.odds ? `<button class="btn small ghost" style="flex:1" data-act="addChicca" data-i="${i}">Aggiungi alla schedina</button>` : '<span style="flex:1"></span>'}${c.sel || c.fsel ? favBtn(c.sel || c.fsel, 'width:40px;height:40px') : ''}</div></div>`).join('');
+      <div class="row" style="gap:8px">${c.sel && c.sel.odds ? `` : '<span style="flex:1"></span>'}${c.sel || c.fsel ? favBtn(c.sel || c.fsel, 'width:40px;height:40px') : ''}</div></div>`).join('');
   const empty = {
     valore: 'Nessuna occasione al momento. Inserisci le quote del tuo bookmaker (anche con «Incolla quote») e torna qui.',
     errori: 'Nessun errore di quota trovato. Servono le quote automatiche: aggiungi la chiave ODDS_API_KEY su GitHub (vedi README).',
@@ -2527,7 +2527,7 @@ function viewChicche() {
    (es. 10+ rimbalzi), per frequenza nelle ultime 10 o per media stagionale. */
 const RANK_T = {
   nba: { pts: [10, 15, 20, 25, 30, 35], reb: [4, 6, 8, 10, 12, 15], ast: [3, 5, 7, 9, 11], fg3m: [1, 2, 3, 4, 5], blk: [1, 2, 3], stl: [1, 2, 3],
-    tov: [1, 2, 3, 4], pra: [20, 25, 30, 35, 40, 45], pr: [15, 20, 25, 30, 35], pa: [15, 20, 25, 30, 35], ra: [6, 8, 10, 12, 15], sb: [1, 2, 3, 4] },
+    tov: [1, 2, 3, 4], pra: [20, 25, 30, 35, 40, 45], pr: [15, 20, 25, 30, 35], pa: [15, 20, 25, 30, 35], ra: [6, 8, 10, 12, 15] },
   soccer: { shots: [1, 2, 3, 4], sot: [1, 2, 3], fc: [1, 2, 3], fs: [1, 2, 3], ga: [1, 2] },
 };
 RANK_T.eul = Object.fromEntries(Object.entries(RANK_T.nba).filter(([k]) => EUL_MK.includes(k)));
@@ -2737,7 +2737,7 @@ const rowHome = (sport, r) => { const v = r[homeIdx(sport)]; return v === undefi
 /** Storico della difesa avversaria (NBA), come il "Matchup" di Props: giocatore per giocatore, partita per partita,
     cosa hanno fatto contro questa difesa quelli del ruolo scelto, con la linea del bookmaker (se archiviata) o la loro media */
 const dvpHistOk = (p, sp = 'nba') => isB(sp) && !!(S.hist && S.hist[sp + '_dvph'] && S.hist[sp + '_dvph'][p.o]);
-const DVP_MK = ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl', 'sb'];
+const DVP_MK = ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'blk', 'stl'];
 function dvpHistCard(p, m, sp = 'nba') {
   const H = S.hist[sp + '_dvph'][p.o] || [];
   const pg = S.dvpPos || posGroup(p.pos) || 'G';
@@ -3087,7 +3087,7 @@ function viewPlayer(sport, id, g, mq) {
       ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round(((S.data.mw || {})[sport] || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
         <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}
-        <button class="btn small ${good ? '' : 'ghost'}" data-act="addProp" data-side="${side}">Aggiungi</button>` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
+        ` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
   };
   const factors = [];
   const xi = expInfo(sport, p);
@@ -3349,7 +3349,7 @@ function viewCard(sport, id, g) {
 // ------------------------------------------------------------------ vista: incolla quote
 const MK_WORDS = {
   nba: [['tripla doppia', 'tdd'], ['triple double', 'tdd'], ['triple-double', 'tdd'], ['doppia doppia', 'dd'], ['double double', 'dd'], ['double-double', 'dd'], ['p+r+a', 'pra'], ['pra', 'pra'], ['punti+rimbalzi+assist', 'pra'], ['punti rimbalzi assist', 'pra'], ['p+r', 'pr'], ['punti+rimbalzi', 'pr'], ['p+a', 'pa'], ['punti+assist', 'pa'],
-    ['r+a', 'ra'], ['rimbalzi+assist', 'ra'], ['rub+stop', 'sb'], ['stocks', 'sb'], 
+    ['r+a', 'ra'], ['rimbalzi+assist', 'ra'], 
     ['tiri da tre', 'fg3m'], ['triple', 'fg3m'], ['tripla', 'fg3m'], ['threes', 'fg3m'], ['3pt', 'fg3m'], ['3pm', 'fg3m'],
     ['stoppate', 'blk'], ['stoppata', 'blk'], ['blocks', 'blk'], ['blk', 'blk'], ['rubate', 'stl'], ['rubata', 'stl'], ['steals', 'stl'], ['stl', 'stl'],
     ['rimbalzi', 'reb'], ['rebounds', 'reb'], ['reb', 'reb'], ['punti', 'pts'], ['points', 'pts'], ['pts', 'pts'], ['assist', 'ast'], ['ast', 'ast'], ['pr', 'pr'], ['pa', 'pa'], ['ra', 'ra']],
@@ -3436,7 +3436,7 @@ function viewPaste() {
         ${e !== null ? `<span class="badge ${e > 0 ? 'val' : 'no'}">EV ${sgn(e)}</span>` : '<span class="badge no">senza quota</span>'}</div>
       <div class="row between"><span class="small muted">${esc(mkLabel(r.sport, r.m))} · ${bern ? (r.side === 'over' ? 'Sì' : 'No') : (r.side === 'over' ? 'Over' : 'Under') + ' ' + r.line}${r.odds ? ' @' + r.odds.toFixed(2) : ''} · ${esc(r.p.t)} vs ${esc(r.p.o)}</span>
         <span class="mono small b model">${pct(pp, 1)}</span></div>
-      ${r.odds ? `<button class="btn small ${e > 0 ? '' : 'ghost'}" data-act="pasteAdd" data-i="${i}">Aggiungi alla schedina</button>` : ''}</div>`;
+      ${r.odds ? `` : ''}</div>`;
   }).join('');
   return header('Incolla quote', 'Più prop in una volta', '#/giocatori') + `</header><main>
     <div class="card">
@@ -4022,6 +4022,44 @@ function slipToForm(text, src) {
 
 function viewRoi() { return viewBankroll(); }
 
+// ------------------------------------------------------------------ vista: bankroll (semplice)
+/** Registro delle giocate fatte: nome evento, singola o multipla, quota totale, puntata (facoltativa) e esito.
+    Resta salvato su questo telefono (memoria del browser); «Esporta» ne fa una copia. */
+S.bk = LS.get('bk2', []);
+S.bkNew = S.bkNew || { t: 'singola' };
+const bkSave = () => LS.set('bk2', S.bk);
+const BK_RES = [['vinta', 'Vinta'], ['persa', 'Persa'], ['rimborso', 'Rimborso']];
+function viewBank() {
+  const B = S.bk;
+  const closed = B.filter(b => b.r && b.r !== 'aperta');
+  const won = closed.filter(b => b.r === 'vinta'), lost = closed.filter(b => b.r === 'persa');
+  const decided = won.length + lost.length;
+  const staked = closed.filter(b => b.s > 0 && b.r !== 'rimborso');
+  const profit = staked.reduce((a, b) => a + (b.r === 'vinta' ? b.s * (b.q - 1) : -b.s), 0);
+  const tot = staked.reduce((a, b) => a + b.s, 0);
+  const N = S.bkNew;
+  const form = `<div class="card" style="gap:10px"><h2>Nuova giocata</h2>
+      <div class="field"><label for="bk-name">Evento</label><input id="bk-name" data-act="bkField" data-k="n" placeholder="es. Lakers-Pelicans · Thybulle over 6.5" value="${esc(N.n || '')}"></div>
+      <div class="seg" style="display:grid;grid-template-columns:1fr 1fr">${[['singola', 'Singola'], ['multipla', 'Multipla']].map(([k, l]) => `<button class="${N.t === k ? 'on' : ''}" data-act="bkType" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="grid2"><div class="field"><label for="bk-q">Quota totale</label><input id="bk-q" inputmode="decimal" data-act="bkField" data-k="q" placeholder="es. 1.95" value="${N.q || ''}"></div>
+        <div class="field"><label for="bk-s">Puntata € <small class="muted">(facoltativa)</small></label><input id="bk-s" inputmode="decimal" data-act="bkField" data-k="s" placeholder="—" value="${N.s || ''}"></div></div>
+      <button class="btn" data-act="bkAdd">Aggiungi</button></div>`;
+  const sum = B.length ? `<div class="card"><div class="grid3">
+      <div class="kv"><span>Giocate</span><span>${B.length}${B.length - closed.length ? ` <small class="muted" style="font-size:12px">(${B.length - closed.length} in corso)</small>` : ''}</span></div>
+      <div class="kv"><span>Vinte</span><span style="color:var(--good)">${won.length}<small class="muted" style="font-size:12px"> / ${decided}</small></span></div>
+      <div class="kv"><span>% vinte</span><span>${decided ? Math.round(won.length / decided * 100) + '%' : '—'}</span></div></div>
+      ${tot ? `<div class="grid2"><div class="kv"><span>Profitto</span><span style="color:${profit >= 0 ? 'var(--good)' : 'var(--bad2)'}">${profit >= 0 ? '+' : '−'}${eur(Math.abs(profit))}</span></div>
+        <div class="kv"><span>Rendimento</span><span>${(profit >= 0 ? '+' : '') + Math.round(profit / tot * 100)}%</span></div></div>` : ''}</div>` : '';
+  const list = B.slice().reverse().map(b => `<div class="card bkrow" style="gap:8px">
+      <div class="row between" style="align-items:flex-start;gap:8px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+        <span class="b" style="font-size:15px">${esc(b.n)}</span>
+        <span class="tiny muted">${esc(fmtDay(b.d))} · ${b.t === 'multipla' ? 'Multipla' : 'Singola'} · quota <b class="mono" style="color:var(--text)">${Number(b.q).toFixed(2)}</b>${b.s ? ` · ${eur(b.s)}` : ''}</span></div>
+        <button class="iconbtn" style="width:32px;height:32px;flex-shrink:0" data-act="bkDel" data-v="${esc(b.id)}" aria-label="Elimina ${esc(b.n)}">✕</button></div>
+      <div class="seg" style="display:grid;grid-template-columns:repeat(3,1fr)">${BK_RES.map(([k, l]) => `<button class="${b.r === k ? 'on bk-' + k : ''}" data-act="bkRes" data-id="${esc(b.id)}" data-v="${k}">${l}</button>`).join('')}</div></div>`).join('');
+  return header('Bankroll', 'Le tue giocate') + `</header><main>${form}${sum}${list || '<div class="empty">Nessuna giocata registrata.</div>'}
+    ${B.length ? '<button class="btn ghost small" data-act="bkExport">Esporta (copia di sicurezza)</button>' : ''}</main>`;
+}
+
 // ------------------------------------------------------------------ eventi
 /** Le spiegazioni lunghe restano chiuse sotto "Come funziona": la pagina resta pulita */
 function tidy(root) {
@@ -4066,6 +4104,21 @@ function handle(act, el) {
     case 'slipMode': S.slipMode = v; break;
     case 'multiStake': { const x = num(el.value); S.multiStake = x !== null && x >= 0 ? x : null; break; }
     case 'chTab': S.chTab = v; break;
+    case 'bkType': S.bkNew.t = v; break;
+    case 'bkField': S.bkNew[el.dataset.k] = el.value; return;
+    case 'bkAdd': {
+      const n = String(S.bkNew.n || '').trim(), q = num(S.bkNew.q), st = num(S.bkNew.s);
+      if (!n) { toast('Scrivi il nome dell\'evento'); return; }
+      if (q === null || q <= 1) { toast('Scrivi la quota totale (es. 1.95)'); return; }
+      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, r: 'aperta' });
+      bkSave(); S.bkNew = { t: S.bkNew.t || 'singola' }; toast('Giocata aggiunta'); break;
+    }
+    case 'bkRes': { const b = S.bk.find(x => x.id === el.dataset.id); if (b) { b.r = b.r === v ? 'aperta' : v; bkSave(); } break; }
+    case 'bkDel': { const b = S.bk.find(x => x.id === v); if (b && confirm('Eliminare «' + b.n + '»?')) { S.bk = S.bk.filter(x => x.id !== v); bkSave(); } break; }
+    case 'bkExport': {
+      const blob = new Blob([JSON.stringify(S.bk, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'bankroll-valore.json'; document.body.appendChild(a); a.click(); a.remove(); return;
+    }
     case 'homeMore': S.homeMore = !S.homeMore; break;
     case 'rcF': S.rcF = v; break;
     case 'trF': S.trF = v; S.trLim = 40; break;

@@ -120,7 +120,7 @@ input:focus,select:focus{outline:none;border-color:rgba(200,242,90,.6)}
 .mr-prob .bar{width:100%}
 .mr-row.good .mr-prob b{color:var(--accent)}
 .mr-row.good .mr-prob .bar span{background:var(--accent)}
-.mr-act{display:grid;grid-template-columns:minmax(0,1fr) 78px 38px 42px;gap:6px;align-items:center;padding-left:30px}
+.mr-act{display:grid;grid-template-columns:minmax(0,1fr) 78px 38px;gap:6px;align-items:center;padding-left:30px}
 .mr-act input{height:38px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);padding:0 8px;font:700 14px var(--mono);width:100%;color:var(--text)}
 
 /* ---------- grafici */
@@ -269,7 +269,7 @@ nav.tabs a svg{width:20px;height:20px}
 .oc{min-width:44px}
 input.search{height:40px}
 /* pagina partita: mercati e tendine */
-.mkrow{display:grid;grid-template-columns:30px minmax(0,1.6fr) .7fr .9fr 44px;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.mkrow{display:grid;grid-template-columns:30px minmax(0,1.6fr) .7fr .9fr;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .qin{height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font:700 14px var(--mono);width:100%;color:var(--text)}
 .accd{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
 .accd.open{border-color:var(--line2)}
@@ -518,3 +518,6 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .mxpanel{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);padding-top:6px}
 .hstats .lmv{display:block;margin:2px 0 0;font-size:11px;line-height:1.1}
 .gk .vb.vw{background:color-mix(in srgb,#FFA94D 25%,transparent);color:#FFA94D}
+.seg button.bk-vinta.on{background:var(--good);color:#0b1a10;border-color:var(--good)}
+.seg button.bk-persa.on{background:var(--bad2);color:#1a0b0b;border-color:var(--bad2)}
+.seg button.bk-rimborso.on{background:var(--line);color:var(--text)}

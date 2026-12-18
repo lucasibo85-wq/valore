@@ -20,7 +20,7 @@ UNDER_NFL_EXTRA = 0.06  # Under NFL: valore richiesto +6 punti rispetto agli alt
 MK_IT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A",
          "blk": "stoppate", "stl": "rubate", "sot": "tiri in porta", "shots": "tiri", "rec_yds": "yard ricevute", "rush_yds": "yard corse",
          "pass_yds": "yard passate", "rec": "ricezioni", "h": "valide", "p_k": "strikeout",
-         "sb": "rubate+stoppate", "q1p": "punti 1° quarto", "q1r": "rimbalzi 1° quarto", "q1a": "assist 1° quarto",
+         "q1p": "punti 1° quarto", "q1r": "rimbalzi 1° quarto", "q1a": "assist 1° quarto",
          "fc": "falli commessi", "fs": "falli subiti", "g": "gol", "a": "assist", "ga": "gol+assist", "goa": "gol o assist",
          "card": "cartellino", "dd": "doppia doppia", "tdd": "tripla doppia", "td": "touchdown", "hr": "fuoricampo",
          "rush_att": "corse", "pass_td": "TD passati", "pass_cmp": "passaggi completati", "pass_att": "passaggi tentati",

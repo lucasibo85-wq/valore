@@ -17,7 +17,7 @@ NBA = "basketball_nba"
 # mercati richiesti (se il servizio ne rifiuta qualcuno si riprova con quelli principali)
 NBA_MARKETS = ["player_points", "player_rebounds", "player_assists", "player_threes", "player_blocks", "player_steals",
                "player_points_rebounds_assists", "player_points_rebounds", "player_points_assists",
-               "player_rebounds_assists", "player_blocks_steals", "double_double", "triple_double"]
+               "player_rebounds_assists", "double_double", "triple_double"]
 NBA_CORE = ["player_points", "player_rebounds", "player_assists", "player_threes", "player_points_rebounds_assists"]
 MAP = dict(odds.NBA_MARKET_MAP)
 MAP.update({"double_double": "dd", "triple_double": "tdd",

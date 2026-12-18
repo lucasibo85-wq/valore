@@ -6,7 +6,7 @@ NBA_BASE = ["pts", "reb", "ast", "stl", "blk", "fg3m", "tov"]
 NBA_MARKETS = {
     "pts": ["pts"], "reb": ["reb"], "ast": ["ast"], "stl": ["stl"], "blk": ["blk"],
     "fg3m": ["fg3m"], "pra": ["pts", "reb", "ast"], "pr": ["pts", "reb"],
-    "pa": ["pts", "ast"], "ra": ["reb", "ast"], "sb": ["stl", "blk"],
+    "pa": ["pts", "ast"], "ra": ["reb", "ast"],
 }
 SOC_BASE = ["shots", "sot", "fc", "fs", "yc", "rc", "g", "a"]
 SOC_MARKETS = {
