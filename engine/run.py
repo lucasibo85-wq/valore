@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import backtest, calib, espn, euroleague, gamelog, linearch, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
+from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, teamus, tennis, track
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -525,6 +525,13 @@ def main():
     safe("quote d'apertura", opening_odds, app, now)
     state.pop("nfl_vk", None)  # vecchia correzione NFL (distribuzioni allargate), sostituita dal peso modello/mercato
     notify.MW = dict(state.get("mkt_w") or {})  # peso modello/mercato per sport (linee vere)
+    # lista nera / in forma: comandi al bot Telegram, valgono su tutti i dispositivi e per gli avvisi
+    liste.init(state, cfg)
+    safe("liste giocatori", liste.read_telegram, state, log)
+    notify.BLACK = liste.keys(state, "nera")
+    app["liste"] = {"nera": list(state["liste"]["nera"]), "forma": list(state["liste"]["forma"])}
+    if state.get("tg_bot"):
+        app["tgbot"] = state["tg_bot"]
     app["mw"] = dict(notify.MW)
     safe("avvisi Telegram", notify.run, app, state, now, log)
     if "nfl" in us_logs and us_logs["nfl"]:

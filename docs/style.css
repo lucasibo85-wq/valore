@@ -521,3 +521,8 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .seg button.bk-vinta.on{background:var(--good);color:#0b1a10;border-color:var(--good)}
 .seg button.bk-persa.on{background:var(--bad2);color:#1a0b0b;border-color:var(--bad2)}
 .seg button.bk-rimborso.on{background:var(--line);color:var(--text)}
+.lsf{font-size:11px;font-weight:700;color:#FFA94D;white-space:nowrap}
+.pcard.lsblk{opacity:.55}
+.chip.on.lsn{background:color-mix(in srgb,var(--bad2) 22%,transparent);color:var(--bad2);border-color:var(--bad2)}
+.lsnote{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:12px}
+.lsnote .btn{align-self:flex-start}

@@ -99,6 +99,30 @@ function isOver(sport, g) {
   return isFinite(t) && Date.now() - t > (OVER_AFTER[sport] || 4) * 3600000;
 }
 /** Memoria per i calcoli pesanti: si azzera quando cambiano dati, quote, stile o stato live, e ogni minuto */
+// ------------------------------------------------------------------ lista nera / in forma
+/* Le liste "ufficiali" arrivano con i dati (S.data.liste): si cambiano scrivendo al bot Telegram e valgono su tutti
+   i dispositivi e per gli avvisi. Un tocco nella scheda del giocatore le cambia subito su questo dispositivo
+   (S.lsLoc) finche' il bot non le conferma. */
+const nk = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ')
+  .filter(w => w && !['jr', 'sr', 'ii', 'iii', 'iv'].includes(w)).join(' ');
+function srvList(k) {
+  const L = (typeof S !== 'undefined' && S.data && S.data.liste) || {};
+  return (L.nera || []).some(x => nk(x) === k) ? 'nera' : (L.forma || []).some(x => nk(x) === k) ? 'forma' : '';
+}
+function listOf(name) {
+  const k = nk(name);
+  const loc = (S.lsLoc || {})[k];
+  if (loc) return loc.w === 'none' ? '' : loc.w;
+  return srvList(k);
+}
+const isBlack = p => !!p && listOf(p.n) === 'nera';
+const isForm = p => !!p && listOf(p.n) === 'forma';
+/** Toglie le modifiche locali che il bot ha gia' confermato */
+function lsSync() {
+  let ch = false;
+  for (const [k, v] of Object.entries(S.lsLoc || {})) if (srvList(k) === (v.w === 'none' ? '' : v.w)) { delete S.lsLoc[k]; ch = true; }
+  if (ch) LS.set('liste_loc', S.lsLoc);
+}
 const MEMO = { key: '', m: new Map() };
 function memo(k, f) {
   const key = [S.data && S.data.generated, S.ver || 0, S.liveVer || 0, S.hist ? 1 : 0, Math.floor(Date.now() / 60000)].join('|');
@@ -226,7 +250,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('valore.' + k, JSON.stringify(v)); } catch (e) { /* archivio non disponibile */ } },
 };
 const S = {
-  data: null, results: null, error: null,
+  data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false,
   sport: LS.get('sport', 'nba'),
   myLg: LS.get('myLg', []),
   compact: LS.get('compact', false),
@@ -412,6 +436,7 @@ async function load() {
     S.needCode = false; S.codeErr = '';
     S.data = a; S.results = r || { nba: {}, soccer: {} };
     prepUnrel(a);
+    lsSync();
     settleBets();
     pruneFavs();
     startLive();
@@ -489,7 +514,8 @@ function evaluateRaw(sport, p, m) {
     if (res.ev === null || rank(cand) > rank(res) || (rank(cand) === rank(res) && e > res.ev)) Object.assign(res, cand);
   }
   if (p.unrel && res.ev !== null) { res.ok = false; res.unrel = true; } // calcio tra campionati diversi: mai valore
-  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow && !res.mo;
+  if (isBlack(p) && res.ev !== null) { res.ok = false; res.black = true; } // lista nera: mai tra le giocate
+  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow && !res.mo && !res.black;
   res.pFin = res.pc != null ? res.pc : res.odds ? pAdj(res.p, res.odds) : null;
   if (!cands.length) Object.assign(res, { side: 'over', p: pr.over });
   return res;
@@ -2192,7 +2218,7 @@ function buildDailyRaw() {
     for (const g of gamesList(sp)) if (inWin(g.t)) games[g.id] = g;
     for (const p of players(sp)) {
       const g = games[p.g];
-      if (!g || (p.st && /out|assente|dubbio|questionable|doubtful/i.test(p.st))) continue;
+      if (!g || isBlack(p) || (p.st && /out|assente|dubbio|questionable|doubtful/i.test(p.st))) continue;
       if (sp === 'soccer' && (p.ps || 0) < 0.8) continue;
       if (isB(sp) && p.rel === 'C') continue;
       let best = null;
@@ -2693,6 +2719,7 @@ function viewPlayers(q) {
     }
   }
   if (S.onlyValue) rows = rows.filter(r => r.e.ev !== null && r.e.ev > 0 && r.e.ok);
+  if (S.onlyForm) rows = rows.filter(r => isForm(r.p));
   rows.sort((a, b) => {
     if (a.tr && b.tr) return b.e.ev - a.e.ev;
     if (S.sort === 'valore') {
@@ -2715,6 +2742,7 @@ function viewPlayers(q) {
     <div class="row wrap">
       ${games.length < 2 ? '' : ''}
       <button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button>
+      <button class="chip ${S.onlyForm ? 'on' : ''}" data-act="onlyForm">🔥 In forma</button>
       <button class="chip ${S.compact ? 'on' : ''}" data-act="compact">${S.compact ? '☰ Compatta' : '▤ Estesa'}</button>
       <button class="chip" data-act="sort">${S.sort === 'valore' ? 'Ordina: valore' : 'Ordina: proiezione'}</button>
     </div></div></header>
@@ -2850,7 +2878,7 @@ function occasionsRaw() {
   for (const sp of ['nba', 'eul']) {
     const gt = Object.fromEntries(gamesList(sp).map(g => [g.id, g.t]));
     for (const p of players(sp)) {
-      if (!inWin(gt[p.g]) || (p.st && /^(out|assente|doubt)/i.test(p.st)) || (p.m || 0) < 18) continue;
+      if (!inWin(gt[p.g]) || isBlack(p) || (p.st && /^(out|assente|doubt)/i.test(p.st)) || (p.m || 0) < 18) continue;
       const rows = gamesOf(sp, p) || [];
       const off = L_OFF[sp];
       for (const [m, label] of mkList(sp, p)) {
@@ -2994,13 +3022,13 @@ function playerRow(sport, p, m, e, showMk) {
   const val = e.ev !== null && e.ev > 0 && e.ok;
   const bern = BERNOULLI.has(m);
   const sideLbl = bern ? (e.side === 'over' ? 'Sì' : 'No') : (e.side === 'over' ? 'Over' : 'Under');
-  const badge = e.unrel ? `<span class="badge no">Non affidabile</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
+  const badge = e.black || isBlack(p) ? `<span class="badge no">⛔ Lista nera</span>` : e.unrel ? `<span class="badge no">Non affidabile</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
   const proj = bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1);
   const projCol = bern ? 'var(--model)' : (e.side === 'under' ? e.mu < e.line : e.mu > e.line) ? 'var(--good)' : 'var(--text)';
-  return `<a class="card pcard ${val ? 'value' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
+  return `<a class="card pcard ${val ? 'value' : ''} ${isBlack(p) ? 'lsblk' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
     <div class="row" style="gap:12px;align-items:center">${headshot(sport, p, 52)}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1">
-        <span class="pname">${esc(p.n)} <small>${esc(p.t)}</small></span>
+        <span class="pname">${esc(p.n)} <small>${esc(p.t)}</small>${isForm(p) ? ' <span class="lsf">🔥 In forma</span>' : ''}</span>
         <span class="pline">${sideLbl} ${bern ? '' : e.line + ' '}${esc(mkLabel(sport, m))}${e.src ? '' : ' <small class="muted">(stima)</small>'}${bern ? '' : lineMove(p, m, e)}</span>
         ${p.st ? `<span class="tiny" style="color:var(--book)">${esc(p.st)}</span>` : ''}${sport === 'soccer' && p.lu ? (p.ps >= 0.9 ? '<span class="tiny" style="color:var(--good);font-weight:700">Titolare ✓</span>' : p.ps < 0.3 ? '<span class="tiny" style="color:var(--bad2);font-weight:700">In panchina</span>' : '') : ''}</div>
       <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}${(() => { const o0 = (p.oo || {})[m]; return o0 && e.side === 'over' && e.src && e.src !== 'manuale' && Number(o0[0]) === Number(e.line) ? moveArrow(e.over, o0[1]) : ''; })()}</b></div>
@@ -3082,7 +3110,7 @@ function viewPlayer(sport, id, g, mq) {
     const ok = q ? playable(pp, q) : false;
     const ulow = sport === 'nfl' && side === 'under' && e2 !== null && e2 < 0.08;
     const mo = mktOnly(sport) && pc != null;
-    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo;
+    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo && !isBlack(p);
     const pf = pc != null ? pc : q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
@@ -3132,6 +3160,10 @@ function viewPlayer(sport, id, g, mq) {
           <span class="small muted">${esc(p.t)}${p.pos ? ' · ' + esc(p.pos) : ''}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min attesi' : sport === 'soccer' ? ' · titolare ' + pct(p.ps) : ''}</span>
           <span class="small" style="color:var(--text2)">${p.h ? 'vs' : '@'} ${esc(p.o)}${gm ? ' · ' + esc(fmtTime(gm.t)) : ''}</span>
           ${mxg ? `<button class="chip mxbtn ${S.mxOpen ? 'on' : ''}" data-act="mxOpen">Matchup ${mxBadge(mxg)} <span class="muted">${S.mxOpen ? '▴' : '▾'}</span></button>` : ''}</div></div>
+      ${(() => { const w = listOf(p.n), loc = (S.lsLoc || {})[nk(p.n)];
+        const cmd = loc ? (loc.w === 'none' ? '/togli ' : loc.w === 'nera' ? '/nera ' : '/forma ') + p.n : '';
+        return `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="chip ${w === 'nera' ? 'on lsn' : ''}" data-act="lsSet" data-v="nera">⛔ ${w === 'nera' ? 'In lista nera' : 'Lista nera'}</button><button class="chip ${w === 'forma' ? 'on' : ''}" data-act="lsSet" data-v="forma">🔥 ${w === 'forma' ? 'In forma' : 'Segna in forma'}</button></div>
+          ${loc ? `<div class="lsnote"><span class="small">Cambiato solo su questo dispositivo. Per averlo su tutti (e negli avvisi) manda al bot: <b class="mono">${esc(cmd)}</b></span><button class="btn small" data-act="lsBot" data-v="${esc(cmd)}">Copia e apri Telegram</button></div>` : ''}`; })()}
       ${mxg && S.mxOpen ? `<div class="mxpanel">${mxg.parts.map(([k, v]) => `<div class="list-row"><span style="color:var(--text2)">${esc(k)}</span><span class="mono b">${esc(v)}</span></div>`).join('')}
         <div class="list-row"><span class="b">Punteggio complessivo</span><span class="mono b">${sgn(mxg.s, 1)} → ${mxBadge(mxg)}</span></div>
         <p class="note">Quanto la partita aiuta ${esc(mkLabel(sport, m).toLowerCase())} rispetto a una partita media: difesa avversaria contro il suo ruolo, ritmo e punti attesi dalle quote. A ≥ +7%, B ≥ +3%, C nella media, D fino a −7%, F sotto. Riassume l'avversario, non i minuti né la forma del giocatore.</p></div>` : ''}
@@ -4107,6 +4139,21 @@ function handle(act, el) {
     case 'slipMode': S.slipMode = v; break;
     case 'multiStake': { const x = num(el.value); S.multiStake = x !== null && x >= 0 ? x : null; break; }
     case 'chTab': S.chTab = v; break;
+    case 'onlyForm': S.onlyForm = !S.onlyForm; S.limit = 0; break;
+    case 'lsSet': {
+      const cp = currentPlayer(); if (!cp) return;
+      const k = nk(cp.p.n), cur = listOf(cp.p.n), w = cur === v ? 'none' : v;
+      if (srvList(k) === (w === 'none' ? '' : w)) delete S.lsLoc[k]; else S.lsLoc[k] = { n: cp.p.n, w };
+      LS.set('liste_loc', S.lsLoc); S.ver = (S.ver || 0) + 1;
+      toast(w === 'nera' ? 'In lista nera' : w === 'forma' ? 'Segnato in forma' : 'Tolto dalle liste'); break;
+    }
+    case 'lsBot': {
+      try { navigator.clipboard && navigator.clipboard.writeText(v); } catch (e) { /* niente appunti */ }
+      const bot = S.data && S.data.tgbot;
+      toast('Comando copiato: incollalo nella chat del bot');
+      if (bot) window.open('https://t.me/' + encodeURIComponent(bot), '_blank');
+      return;
+    }
     case 'bkType': S.bkNew.t = v; break;
     case 'bkField': S.bkNew[el.dataset.k] = el.value; return;
     case 'bkAdd': {

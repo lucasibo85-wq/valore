@@ -127,5 +127,15 @@
     "enabled": false,
     "backfill_days": 400,
     "days_ahead": 2
+  },
+  "liste": {
+    "nera": [
+      "Kevin Porter Jr."
+    ],
+    "forma": [
+      "Meleek Thomas",
+      "Tre Jones",
+      "Khaman Maluach"
+    ]
   }
 }
