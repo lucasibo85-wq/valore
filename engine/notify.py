@@ -74,7 +74,9 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
         cap = MAX_EV if w12 is not None else MAX_EV_1X2
         w12 = 0.5 if w12 is None else float(w12)
         for i, p in enumerate((m["p1"], m["px"], m["p2"])):
-            q = od[i]
+            # quota MEDIANA dei bookmaker (come per le prop), non la migliore; senza mediana la sola quota disponibile
+            q = od[12 + i] if len(od) > 14 and od[12 + i] else od[i]
+            k365 = od[15 + i] if len(od) > 17 and od[15 + i] else None
             pb = w12 * p + (1 - w12) * fr[i]
             e = pb * q - 1
             if xl_draw and i == 1:
@@ -82,8 +84,9 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
             if min_ev <= e <= cap and q <= MAX_ODDS_TEAM:
                 out.append({"k": "%s|1x2|%d" % (m["id"], i), "e": e, "t": m["t"], "sport": "soccer", "g": m["id"], "kind": "1x2",
                             "side": LABEL_1X2[i], "q": q, "p": pb, "label": "%s – %s: %s" % (m["h"], m["a"], LABEL_1X2[i]),
-                            "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
-                                _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(fr[i] * 100), round(e * 100))})
+                            "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> (mediana) · modello %d%% · bookmaker %d%% · valore +%d%%%s" % (
+                                _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(fr[i] * 100), round(e * 100),
+                                (" · bet365 %.2f: %+d%%" % (k365, round((pb * k365 - 1) * 100))) if k365 else "")})
     # prop dei giocatori con quota del bookmaker (solo over: in Italia gli under ci sono solo per la NFL)
     for sp, icon in (("nba", "🏀"), ("eul", "🇪🇺🏀"), ("nfl", "🏈"), ("mlb", "⚾"), ("soccer", "⚽")):
         if only is not None and sp not in only:

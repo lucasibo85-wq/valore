@@ -719,12 +719,15 @@ def opening_odds(app, now):
         od = m.get("odds")
         if od and od[0] and od[1] and od[2]:
             k = m["id"]
-            if k not in oo:
-                oo[k] = {"d": m["t"][:10], "v": [od[0], od[1], od[2]]}
+            # quota mediana dei bookmaker se c'e' (la stessa su cui l'app calcola il valore), altrimenti la sola disponibile
+            md = 1 if len(od) > 14 and all(od[12:15]) else 0
+            q3 = [od[12], od[13], od[14]] if md else [od[0], od[1], od[2]]
+            if k not in oo or oo[k].get("md", 0) != md:
+                oo[k] = {"d": m["t"][:10], "v": q3, "md": md}
             m["oo"] = oo[k]["v"]
             # andamento della quota: un punto per ogni cambio (massimo 16)
             h = oo[k].setdefault("h", [])
-            cur = [round(od[0], 2), round(od[1], 2), round(od[2], 2)]
+            cur = [round(x, 2) for x in q3]
             if not h or h[-1][1:] != cur:
                 h.append([now.strftime("%m-%dT%H:%M")] + cur)
                 oo[k]["h"] = h[-16:]
@@ -1024,7 +1027,9 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                 best = _match_event(rows, hn, an)
                 if best:
                     new["soccer"][ev["id"]] = [best["o1"], best["ox"], best["o2"], best["book"], best.get("f1"), best.get("fx"), best.get("f2"),
-                                              best["b1"], best["bx"], best["b2"], best["ref"], best["nb"]]
+                                              best["b1"], best["bx"], best["b2"], best["ref"], best["nb"],
+                                              # 12-14 quota mediana dei bookmaker, 15-17 bet365 (se c'e')
+                                              best.get("m1"), best.get("mx"), best.get("m2"), best.get("k1"), best.get("kx"), best.get("k2")]
         if done:
             st["last"] = now.replace(microsecond=0).isoformat()
 

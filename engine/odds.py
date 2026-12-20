@@ -89,6 +89,8 @@ def soccer_h2h(league, region):
     out = []
     for ev in data or []:
         best = {"1": (0, ""), "X": (0, ""), "2": (0, "")}
+        allp = {"1": [], "X": [], "2": []}  # tutte le quote per esito: la mediana e' quella che si prende davvero
+        b365 = {}
         novig = []
         pin = None
         for bk in ev.get("bookmakers", []):
@@ -99,6 +101,10 @@ def soccer_h2h(league, region):
                 for o in mk.get("outcomes", []):
                     side = "X" if o["name"] == "Draw" else ("1" if o["name"] == ev["home_team"] else "2")
                     prices[side] = o["price"]
+                    if o["price"] > 1:
+                        allp[side].append(float(o["price"]))
+                        if "bet365" in (bk.get("key", "") + bk.get("title", "")).lower():
+                            b365[side] = float(o["price"])
                     if o["price"] > best[side][0]:
                         best[side] = (o["price"], bk.get("title", ""))
             if len(prices) == 3 and all(v > 1 for v in prices.values()):
@@ -112,7 +118,9 @@ def soccer_h2h(league, region):
         row = {"home": ev["home_team"], "away": ev["away_team"], "time": ev.get("commence_time", ""),
                "o1": best["1"][0], "ox": best["X"][0], "o2": best["2"][0], "book": best["1"][1],
                "b1": best["1"][1], "bx": best["X"][1], "b2": best["2"][1], "nb": len(novig),
-               "ref": "Pinnacle" if pin else ("media" if novig else "")}
+               "ref": "Pinnacle" if pin else ("media" if novig else ""),
+               "m1": _median(allp["1"]), "mx": _median(allp["X"]), "m2": _median(allp["2"]),
+               "k1": b365.get("1"), "kx": b365.get("X"), "k2": b365.get("2")}
         if fair:
             s_ = sum(fair.values())
             row.update({"f1": round(fair["1"] / s_, 4), "fx": round(fair["X"] / s_, 4), "f2": round(fair["2"] / s_, 4)})

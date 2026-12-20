@@ -51,6 +51,17 @@ def main():
         check(not notify.candidates(app, now), "peso stimato sotto il 15%: niente avvisi 1X2")
     finally:
         notify.MW = {}
+    # quota mediana, non la migliore: migliore 2.30 (un solo bookmaker generoso), mediana 1.95, bet365 1.90
+    app2 = {"soccer": {"matches": [dict(app["soccer"]["matches"][0], p1=0.62, px=0.21, p2=0.17,
+                                        odds=[2.30, 3.8, 4.0, "x", 0.50, 0.26, 0.24, "x", "x", "x", "Pinnacle", 8, 1.95, 3.5, 3.7, 1.90, 3.4, 3.6])]}}
+    try:
+        c = notify.candidates(app2, now)
+        pb = 0.5 * 0.62 + 0.5 * 0.50
+        check(c and c[0]["q"] == 1.95 and abs(c[0]["e"] - (pb * 1.95 - 1)) < 1e-9, "valore sulla mediana 1.95 (+%d%%), non sulla migliore 2.30 (+%d%%)" % (
+            round((pb * 1.95 - 1) * 100), round((pb * 2.3 - 1) * 100)))
+        check("bet365 1.90" in c[0]["txt"], "nel messaggio anche il valore a quota bet365")
+    finally:
+        notify.MW = {}
     print("Tutto a posto.")
 
 

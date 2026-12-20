@@ -1412,7 +1412,11 @@ function matchOdds(m) {
   if (man) return man;
   if (m.odds) {
     const o = m.odds;
-    return { o1: o[0], ox: o[1], o2: o[2], book: o[3], f1: o[4], fx: o[5], f2: o[6], b1: o[7] || o[3], bx: o[8] || o[3], b2: o[9] || o[3], ref: o[10], nb: o[11] };
+    // o1/ox/o2 = quota MEDIANA dei bookmaker (quella su cui si calcola il valore, come per le prop);
+    // la migliore resta solo come informazione (best1...), bet365 a parte (k1...)
+    const md = i => o[12 + i] || o[i];
+    return { o1: md(0), ox: md(1), o2: md(2), book: o[12] ? 'mediana' : o[3], f1: o[4], fx: o[5], f2: o[6], b1: o[7] || o[3], bx: o[8] || o[3], b2: o[9] || o[3],
+      ref: o[10], nb: o[11], best1: o[0], bestx: o[1], best2: o[2], k1: o[15] || null, kx: o[16] || null, k2: o[17] || null, med: !!o[12] };
   }
   return null;
 }
@@ -1433,6 +1437,18 @@ function fair12(m) {
   if (!q.every(x => x > 1)) return null;
   const inv = q.map(x => 1 / x), t = inv[0] + inv[1] + inv[2];
   return inv.map(x => x / t);
+}
+/** Riga informativa 1X2: quota migliore (solo informazione) e valore alla quota bet365, se c'e' */
+function info12(m, k, p) {
+  if (!is12(m, k) || S.manual['soccer|match|' + m.id]) return '';
+  const o = matchOdds(m);
+  if (!o) return '';
+  const sf = { '1': '1', 'X': 'x', '2': '2' }[k];
+  const best = o['best' + sf], b365 = o['k' + sf], bk = o['b' + sf];
+  let s = '';
+  if (o.med && best) s += ` · migliore ${(+best).toFixed(2)}${bk ? ' ' + esc(bk) : ''}`;
+  if (b365) { const e = tmE(m, k, p, b365); s += ` · <b style="color:${e > 0 ? 'var(--accent)' : 'var(--text2)'}">bet365 ${(+b365).toFixed(2)}: EV ${sgn(e)}</b>`; }
+  return s;
 }
 /** EV di un mercato di squadra: per l'1X2 del calcio con la miscela modello/mercato, per il resto come prima */
 function tmE(m, k, p, q) {
@@ -1795,14 +1811,14 @@ function viewMatch(id) {
       // partita non affidabile, o pareggio/Under tra campionati diversi: EV in grigio, niente evidenziazione
       return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : xlBlock(m, k) ? 'gol tra campionati in verifica' : w12() < MIN_W ? 'il modello non batte il mercato' : 'da verificare: troppo lontano dal mercato'}</b>` : ''}</span></div>
+        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : xlBlock(m, k) ? 'gol tra campionati in verifica' : w12() < MIN_W ? 'il modello non batte il mercato' : 'da verificare: troppo lontano dal mercato'}</b>` : ''}${info12(m, k, p)}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:var(--muted)"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
       </div>`;
     }
     return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)}${(() => { if (!is12(m, k)) return ''; const f = fair12(m); return f ? ` · con il mercato ${pct(w12() * p + (1 - w12()) * f[X12I[k]], 1)}` : ''; })()} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${evTag(p, q, e)}${(() => { const ix = ['1', 'X', '2'].indexOf(k); const o0 = ix >= 0 && m.oo ? m.oo[ix] : null; return o0 && q && Math.abs(q / o0 - 1) >= 0.03 ? ` · apertura ${(+o0).toFixed(2)} ${q < o0 ? '▼' : '▲'}` : ''; })()}</span></div>
+        <span class="tiny muted">${pct(p, 1)}${(() => { if (!is12(m, k)) return ''; const f = fair12(m); return f ? ` · con il mercato ${pct(w12() * p + (1 - w12()) * f[X12I[k]], 1)}` : ''; })()} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${evTag(p, q, e)}${info12(m, k, p)}${(() => { const ix = ['1', 'X', '2'].indexOf(k); const o0 = ix >= 0 && m.oo ? m.oo[ix] : null; return o0 && q && Math.abs(q / o0 - 1) >= 0.03 ? ` · apertura ${(+o0).toFixed(2)} ${q < o0 ? '▼' : '▲'}` : ''; })()}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:${tmVal(m, k, p, q) ? 'var(--accent)' : 'var(--model)'}"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
       </div>`;
