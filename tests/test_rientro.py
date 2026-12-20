@@ -77,7 +77,17 @@ def make_logs_scambio():
     return logs
 
 
-def run_case(with_line, logs=None, previews=None):
+def make_logs_ceduto():
+    """Ceduto sano (caso Hachimura/Dunn): giocava 36 minuti nella squadra 3 fino a 2 giorni fa, oggi e' nella rosa
+    della squadra 1 e non ci ha ancora giocato. Nei tabellini risulta della squadra 3, nessun referto infortuni."""
+    cut = (TODAY - dt.timedelta(days=2)).isoformat()
+    logs = [r for r in make_logs() if r["pid"] != X_PID]
+    for r in [r for r in logs if r["pid"] == "300" and r["date"] <= cut]:
+        logs.append(dict(r, pid=X_PID, name="Rientro Prova"))
+    return logs
+
+
+def run_case(with_line, logs=None, previews=None, rosters=None):
     logs = logs or make_logs()
     teams = {"nba": {t: {"abbr": "T" + t, "name": "Squadra " + t} for t in "1234"}}
     ev = {"id": "evX", "date": TODAY.isoformat() + "T01:00Z", "home": {"id": "1", "name": "Squadra 1"},
@@ -88,7 +98,7 @@ def run_case(with_line, logs=None, previews=None):
         odds_cache["nba"]["evX"] = [["Rientro Prova", "pts", 14.5, 1.9, 1.9, "bet365", 0.5, 2, 1.9, 1.9, 1.9, 1.9]]
     app = {"nba": {"games": [], "players": []}}
     hist = {"nba": {}}
-    run.build_nba(app, logs, upcoming, previews or {}, teams, TODAY, odds_cache, hist, {}, [], {})
+    run.build_nba(app, logs, upcoming, previews or {}, teams, TODAY, odds_cache, hist, {}, [], {}, rosters=rosters)
     return app
 
 
@@ -143,6 +153,25 @@ def main():
           "scambiato e Out: compare tra gli assenti della squadra nuova")
     s0 = run_case(True, sc, {"evX": {"inj": {X_PID: "Day-To-Day"}}})
     check(X_PID not in {p["id"] for p in s0["nba"]["players"]}, "controllo: senza la squadra dal referto resterebbe fuori")
+
+    # ceduto sano, non ancora sceso in campo con la squadra nuova: la squadra giusta arriva dalla rosa ESPN
+    r1 = ["1%02d" % i for i in range(1, 9)] + [X_PID]
+    r2 = ["2%02d" % i for i in range(9)]
+    cd = make_logs_ceduto()
+    c0 = run_case(False, cd)
+    check(X_PID not in {p["id"] for p in c0["nba"]["players"]}, "controllo: senza la rosa ESPN il ceduto non e' nella partita di stasera")
+    c1 = run_case(False, cd, rosters={"1": r1, "2": r2})
+    xc = {p["id"]: p for p in c1["nba"]["players"]}.get(X_PID, {})
+    check(xc.get("t") == "T1", "ceduto sano: con la rosa ESPN e' nella squadra nuova (%s)" % xc.get("t"))
+    check(xc and xc.get("m0", 0) > 25, "ceduto sano: minuti pieni, non da rientro (%.1f)" % xc.get("m0", 0))
+    r1b = [x for x in r1 if x != "105"]
+    c2 = run_case(False, make_logs(), rosters={"1": r1b, "2": r2})
+    ids2 = {p["id"] for p in c2["nba"]["players"]}
+    check("105" not in ids2 and "104" in ids2, "tagliato/ceduto altrove: non e' piu' nella rosa -> non compare")
+    tot2 = sum(p["m"] for p in c2["nba"]["players"] if p["t"] == "T1")
+    check(225 <= tot2 <= 252, "squadra senza il tagliato: minuti di squadra nella norma (%.0f)" % tot2)
+    c3 = run_case(False, make_logs(), rosters={"2": r2})
+    check("105" in {p["id"] for p in c3["nba"]["players"]}, "rosa non scaricata per una squadra: nessun cambio")
 
     a = run_case(True)
     b = run_case(False)

@@ -391,6 +391,30 @@ def main():
                     "h2h": espn.parse_h2h(summ) if sport == "soccer" else [],
                 }
 
+    # ---------------- Rose NBA attuali (scambi): una richiesta per squadra che gioca nelle prossime 40 ore,
+    # tenuta in memoria 6 ore. Chi e' stato ceduto compare subito nella squadra nuova, anche se non ci ha ancora giocato.
+    rosters = {}
+    ros_c = state.setdefault("nba_ros", {})
+    for sport, path, league, ev in upcoming:
+        if sport != "nba" or ev["date"][:19] > soon:
+            continue
+        for side in ("home", "away"):
+            tid = str((ev.get(side) or {}).get("id") or "")
+            if not tid or tid in rosters:
+                continue
+            c_ = ros_c.get(tid)
+            if c_ and c_.get("t", "") >= (now - dt.timedelta(hours=6)).isoformat():
+                rosters[tid] = c_["ids"]
+                continue
+            ids_ = espn.team_roster(path, tid)
+            if ids_ and len(ids_) >= 8:
+                ros_c[tid] = {"t": now.isoformat(), "ids": ids_}
+                rosters[tid] = ids_
+            elif c_:
+                rosters[tid] = c_["ids"]
+    for tid in [t for t, c_ in ros_c.items() if c_.get("t", "") < (now - dt.timedelta(days=3)).isoformat()]:
+        ros_c.pop(tid, None)
+
     # ---------------- Precedenti degli anni passati (calcio): calendari ESPN delle squadre, salvati una volta sola
     if cfg["soccer"].get("enabled"):
         hc = store.read_json("h2h_cache.json", {})
@@ -474,7 +498,7 @@ def main():
         safe("tennis", tennis.build, app, t_matches, t_up)
     if cfg["nba"].get("enabled"):
         safe("NBA", build_nba, app, nba_logs, upcoming, previews, teams, today, odds_cache, hist, calib_factors(state, "nba"), matches,
-             store.read_json("lines_hist.json", {}))
+             store.read_json("lines_hist.json", {}), rosters=rosters)
     if eul_on:
         app["eul"] = {"games": [], "players": []}
         hist["eul"] = {}
@@ -1101,7 +1125,7 @@ def spread_home(odds, home_abbr, away_abbr):
     return float(sp) if sp not in (None, "") else None
 
 
-def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, calib=None, matches=None, lines_hist=None, bsp="nba"):
+def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, calib=None, matches=None, lines_hist=None, bsp="nba", rosters=None):
     """Proiezioni NBA.
 
     1. Tasso per minuto pesato sulle partite recenti, corretto verso la media del ruolo.
@@ -1155,6 +1179,22 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
             if pid in team_of and tid_ and team_of[pid] != tid_ and tid_ in tg_set:
                 moved[pid] = (team_of[pid], tid_)
                 team_of[pid] = tid_
+    # rose attuali ESPN (solo squadre che giocano a breve): chi e' nella rosa di un'altra squadra passa a quella;
+    # chi non e' piu' nella rosa della sua squadra (tagliato o ceduto a una squadra che non gioca) esce
+    ros_of = {}
+    for tid_, ids_ in (rosters or {}).items():
+        for pid in ids_:
+            ros_of[str(pid)] = tid_
+    gone = []
+    for pid in list(team_of):
+        t_new = ros_of.get(pid)
+        if t_new and t_new != team_of[pid] and t_new in tg_set:
+            moved[pid] = (team_of[pid], t_new)
+            team_of[pid] = t_new
+        elif not t_new and team_of[pid] in (rosters or {}) and pid not in moved:
+            gone.append(pid)
+    for pid in gone:
+        team_of.pop(pid, None)
     for pid, t_ in team_of.items():
         current[t_].append(pid)
     # medie di squadra (ultime 15): statistiche fatte e punti subiti
@@ -1421,6 +1461,8 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 adj = list(notes_team)
                 if c.get("ramp"):
                     adj.insert(0, c["ramp"])
+                if c["pid"] in moved and not any(g_["team"] == moved[c["pid"]][1] for g_ in c["games"]):
+                    adj.insert(0, "Appena arrivato da %s: non ha ancora giocato con questa squadra (rosa ESPN)" % tabbr(moved[c["pid"]][0]))
                 if abs(c["exp2"] - c["exp"]) >= 1.0:
                     adj.insert(0, "Minuti %+.1f rispetto alla media recente" % (c["exp2"] - c["exp"]))
                 p = {

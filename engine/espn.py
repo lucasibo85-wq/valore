@@ -262,6 +262,21 @@ def parse_injuries(summ):
     return out
 
 
+def team_roster(path, team_id):
+    """Id dei giocatori nella rosa ATTUALE di una squadra (pagina roster ESPN). None se la richiesta fallisce.
+    Serve per chi e' stato scambiato e non ha ancora giocato con la squadra nuova: nei tabellini ha la vecchia."""
+    data, _ = get_json(BASE + path + "/teams/%s/roster" % team_id)
+    if not data:
+        return None
+    out = []
+    for a in data.get("athletes") or []:
+        if isinstance(a, dict) and isinstance(a.get("items"), list):  # formato a gruppi (per ruolo)
+            out += [str(x.get("id")) for x in a["items"] if isinstance(x, dict) and x.get("id")]
+        elif isinstance(a, dict) and a.get("id"):
+            out.append(str(a["id"]))
+    return out or None
+
+
 def parse_injury_teams(summ):
     """{player_id: id squadra} dal referto infortuni: ESPN elenca ogni infortunato sotto la squadra di ADESSO,
     quindi dice dove sta chi e' stato scambiato mentre era fermo (nei tabellini compare ancora la squadra vecchia)."""
