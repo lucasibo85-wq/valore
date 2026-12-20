@@ -1131,6 +1131,24 @@ def spread_home(odds, home_abbr, away_abbr):
     return float(sp) if sp not in (None, "") else None
 
 
+def trend_up(games, today):
+    """Etichetta "In crescita": nelle ultime 4 partite piu' minuti o piu' produzione (P+R+A) delle 10 prima.
+    games: partite del giocatore dalla piu' recente. None se non c'e' una crescita netta."""
+    if len(games) < 12 or games[0]["date"] < (today - dt.timedelta(days=10)).isoformat():
+        return None
+    g4, g10 = games[:4], games[4:14]
+    mn = lambda gs: sum(float(g["min"]) for g in gs) / len(gs)
+    pra = lambda gs: sum(float(g["pts"]) + float(g["reb"]) + float(g["ast"]) for g in gs) / len(gs)
+    m4, m10, p4, p10 = mn(g4), mn(g10), pra(g4), pra(g10)
+    if m4 < 18 or min(float(g["min"]) for g in g4) < 10:
+        return None
+    if m4 - m10 >= 4 and m4 >= m10 * 1.15:
+        return "In crescita: %.0f minuti nelle ultime 4 partite (prima %.0f)" % (m4, m10)
+    if p10 > 0 and p4 >= p10 * 1.25 and p4 - p10 >= 5 and m4 >= m10 - 1:
+        return "In crescita: %.0f punti+rimbalzi+assist nelle ultime 4 partite (prima %.0f)" % (p4, p10)
+    return None
+
+
 def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, calib=None, matches=None, lines_hist=None, bsp="nba", rosters=None):
     """Proiezioni NBA.
 
@@ -1471,10 +1489,13 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                     adj.insert(0, "Appena arrivato da %s: non ha ancora giocato con questa squadra (rosa ESPN)" % tabbr(moved[c["pid"]][0]))
                 if abs(c["exp2"] - c["exp"]) >= 1.0:
                     adj.insert(0, "Minuti %+.1f rispetto alla media recente" % (c["exp2"] - c["exp"]))
+                up_ = None if c.get("ramp") else trend_up(games, today)
+                if up_:
+                    adj.insert(0, "📈 " + up_)
                 p = {
                     "id": c["pid"], "n": games[0]["name"], "t": tabbr(tid), "o": tabbr(oid), "g": ev["id"],
                     "h": 1 if side == "home" else 0, "pos": games[0].get("pos", ""), "st": status,
-                    "m": round(c["exp2"], 1), "m0": round(c["exp"], 1), "rel": rel, "cv": round(cv, 2),
+                    "m": round(c["exp2"], 1), "m0": round(c["exp"], 1), "rel": rel, "cv": round(cv, 2), "up": 1 if up_ else 0,
                     "adj": adj, "mk": proj,
                     "of": {m: round(opp_f.get(oid, {}).get(m, 1.0), 3) for m in markets},
                     "mx": mx_team,
