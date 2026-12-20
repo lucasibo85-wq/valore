@@ -6,6 +6,7 @@ Le liste stanno nell'archivio (state.json) e si cambiano scrivendo al bot Telegr
     /forma Tre Jones           -> lista "in forma" (etichetta e filtro nell'app)
     /togli Kevin Porter Jr.    -> tolto da entrambe
     /liste                     -> il bot risponde con le liste
+    /resoconto                 -> resoconto degli ultimi 7 giorni (di solito arriva da solo il lunedi')
 I comandi si leggono a ogni esecuzione (getUpdates): valgono dall'aggiornamento successivo, entro circa un'ora.
 Punto di partenza (solo la prima volta): "liste" in config.json.
 """
@@ -15,7 +16,7 @@ import unicodedata
 import requests
 
 API = "https://api.telegram.org/bot%s/%s"
-CMDS = {"nera": "nera", "blacklist": "nera", "forma": "forma", "informa": "forma", "togli": "togli", "rimuovi": "togli", "liste": "liste"}
+CMDS = {"nera": "nera", "blacklist": "nera", "forma": "forma", "informa": "forma", "togli": "togli", "rimuovi": "togli", "liste": "liste", "resoconto": "resoconto", "report": "resoconto"}
 
 
 def norm(name):
@@ -93,6 +94,9 @@ def read_telegram(state, log=print):
             continue  # solo le chat autorizzate possono cambiare le liste
         cmd, name = parse(msg.get("text"))
         if not cmd:
+            continue
+        if cmd == "resoconto":
+            state["weekly_req"] = 1  # lo manda weekly.run in questo stesso aggiornamento
             continue
         reply = summary(L) if cmd == "liste" else apply(L, cmd, name)
         if cmd != "liste":

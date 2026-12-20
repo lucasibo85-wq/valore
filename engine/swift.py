@@ -180,6 +180,9 @@ def alert(app, new_out, snap, state, now, teams, log=print):
         log("Allarme Swift: Telegram non impostato")
         return
     if notify._send(text(items)):
+        lg = [d for d in sw.get("log", []) if d >= (now - dt.timedelta(days=35)).strftime("%Y-%m-%d")]
         for it in items:
             sent["%s|%s" % (it["g"], it["out"]["pid"])] = now.strftime("%Y-%m-%d")
+            lg.append(now.strftime("%Y-%m-%d"))
+        sw["log"] = lg
         log("Allarme Swift: inviato (%d giocatori Out)" % len(items))

@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track
+from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -600,6 +600,7 @@ def main():
         state["track_ver"] = 2
         log("Storico consigli: azzerato, riparte da oggi")
     safe("storico consigli", track.update, app, now, matches, dict(ev_logs), log)
+    safe("resoconto settimanale", weekly.run, state, now, log)
     safe("pagine squadra", team_pages, app, matches, teams)
     safe("riepilogo", pregame_snapshots, app, now)
     # linee vere dei bookmaker con la proiezione di quel momento: dopo le partite, il controllo che conta davvero

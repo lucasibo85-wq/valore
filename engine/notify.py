@@ -144,7 +144,7 @@ def run(app, state, now, log=print, max_items=5):
             log("Telegram: invio non riuscito (controlla TELEGRAM_TOKEN e TELEGRAM_CHAT, e premi Avvia nel bot)")
             return
     sent = state.setdefault("notified", {})
-    old = (now - dt.timedelta(days=3)).strftime("%Y-%m-%d")
+    old = (now - dt.timedelta(days=10)).strftime("%Y-%m-%d")  # 10 giorni: servono al resoconto settimanale
     for k in [k for k, d in sent.items() if d < old]:
         del sent[k]
     new, per_g, per_p = [], {}, set()
