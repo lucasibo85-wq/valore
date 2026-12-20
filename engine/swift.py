@@ -1,0 +1,185 @@
+"""Allarme Swift (NBA): quando un giocatore importante diventa Out poco prima della partita.
+
+1. detect(): confronta il referto infortuni ESPN di adesso con quello del giro precedente. Un giocatore e'
+   "nuovo Out" se prima non era Out, gioca di solito almeno MIN_MIN minuti e ha giocato negli ultimi 14 giorni.
+   Avvisa solo per partite che iniziano entro HOURS ore (la prima volta che si vede una partita si memorizza e basta).
+2. snapshot(): le linee salvate PRIMA di riscaricarle, per quelle partite. Le partite con un nuovo Out vengono
+   riscaricate subito (non si aspettano le 2 ore normali), cosi' si vede se i bookmaker hanno gia' spostato le linee.
+3. alert(): dopo le proiezioni (che danno gia' i minuti dell'assente ai compagni) manda su Telegram i compagni
+   dello stesso ruolo con linea ancora ferma e valore.
+"""
+import datetime as dt
+
+from . import liste, models, notify, odds
+
+HOURS = 12
+MIN_MIN = 22.0
+MIN_EV = 0.03
+MARKETS = ("pts", "reb", "ast", "pra", "pr", "pa", "ra", "fg3m")
+
+
+def _key(n):
+    t = odds.norm(n)
+    return " ".join(x for x in t if x not in ("jr", "sr", "ii", "iii", "iv"))
+
+
+def is_out(st):
+    return str(st or "").lower().startswith("out")
+
+
+def pos_group(pos):
+    p = str(pos or "").upper()
+    if not p:
+        return ""
+    if p.startswith("C"):
+        return "C"
+    if p.startswith("G") or p in ("PG", "SG"):
+        return "G"
+    return "F"
+
+
+def _hours_to(ev, now):
+    try:
+        return (dt.datetime.fromisoformat(ev["date"][:16].replace("Z", "")) - now).total_seconds() / 3600
+    except ValueError:
+        return 99
+
+
+def detect(previews, upcoming, state, now, logs, log=print):
+    """{id partita: [{pid, n, tid, min, pg}]} dei nuovi Out importanti. Aggiorna il referto memorizzato."""
+    sw = state.setdefault("swift", {})
+    prev_all = sw.setdefault("inj", {})
+    by_pid = {}
+    for r in logs:
+        by_pid.setdefault(r["pid"], []).append(r)
+    recent = (now.date() - dt.timedelta(days=14)).isoformat()
+    out = {}
+    seen = set()
+    for sport, _, _, ev in upcoming:
+        if sport != "nba" or ev["id"] not in previews:
+            continue
+        eid = ev["id"]
+        seen.add(eid)
+        inj = previews[eid].get("inj") or {}
+        injt = previews[eid].get("injt") or {}
+        cur = {pid: st for pid, st in inj.items()}
+        prev = prev_all.get(eid)
+        prev_all[eid] = cur
+        h = _hours_to(ev, now)
+        if prev is None or not (0 < h <= HOURS):
+            continue
+        teams_ev = {str(ev["home"]["id"]), str(ev["away"]["id"])}
+        for pid, st in cur.items():
+            if not is_out(st) or is_out(prev.get(pid)):
+                continue
+            g = sorted(by_pid.get(pid, []), key=lambda r: r["date"], reverse=True)
+            if not g or g[0]["date"] < recent:
+                continue  # fermo da tempo: il mercato lo sa gia'
+            last = g[:10]
+            mn = sum(float(r["min"]) for r in last) / len(last)
+            if mn < MIN_MIN:
+                continue
+            tid = str(injt.get(pid) or g[0]["team"])
+            if tid not in teams_ev:
+                continue
+            out.setdefault(eid, []).append({"pid": pid, "n": g[0].get("name", "?"), "tid": tid, "min": round(mn, 1),
+                                            "pg": pos_group(g[0].get("pos", ""))})
+    for eid in [e for e in prev_all if e not in seen]:
+        del prev_all[eid]
+    if out:
+        log("Allarme Swift: nuovi Out importanti in %d partite" % len(out))
+    return out
+
+
+def snapshot(odds_cache, new_out, state):
+    """Linee attuali delle partite con un nuovo Out (prima di riscaricarle) e riscaricamento forzato."""
+    snap = {}
+    for eid in new_out:
+        rows = (odds_cache.get("nba") or {}).get(eid) or []
+        snap[eid] = {(_key(r[0]), r[1]): (r[2], r[8] if len(r) > 8 else None) for r in rows}
+        (state.get("propline_events") or {}).pop(eid, None)
+    return snap
+
+
+def plays(app, new_out, snap, teams):
+    """Per ogni nuovo Out: i compagni dello stesso ruolo con linea ferma e valore (al massimo 3)."""
+    res = []
+    players = (app.get("nba") or {}).get("players") or []
+    for eid, outs in new_out.items():
+        for o in outs:
+            abbr = (teams.get("nba", {}).get(o["tid"]) or {}).get("abbr", "?")
+            cands = []
+            for p in players:
+                if p.get("g") != eid or p.get("t") != abbr or p.get("id") == o["pid"]:
+                    continue
+                if o["pg"] and pos_group(p.get("pos")) != o["pg"]:
+                    continue
+                if is_out(p.get("st")) or (notify.BLACK and liste.norm(p.get("n")) in notify.BLACK):
+                    continue
+                for mk in MARKETS:
+                    row = (p.get("odds") or {}).get(mk)
+                    if not row or mk not in (p.get("mk") or {}):
+                        continue
+                    old = snap.get(eid, {}).get((_key(p["n"]), mk))
+                    if not old or float(old[0]) != float(row[0]):
+                        continue  # linea nuova o gia' spostata
+                    g_ = lambda i: row[i] if len(row) > i and row[i] else None
+                    q = g_(7) or g_(6) or g_(1)
+                    fair = g_(4)
+                    if not q or not fair:
+                        continue
+                    mu, r = p["mk"][mk]
+                    pm = models.prob_over(float(row[0]), mu, r)
+                    w_ = float(notify.MW.get("nba", 0.5))
+                    pb = w_ * pm + (1 - w_) * fair
+                    e = pb * q - 1
+                    if e < MIN_EV or q > notify.MAX_ODDS_PROP:
+                        continue
+                    cands.append({"pid": p["id"], "n": p["n"], "m": mk, "line": row[0], "q": q, "book": "bet365" if g_(7) else "media",
+                                  "mu": mu, "e": e, "dm": round(float(p.get("m", 0)) - float(p.get("m0", p.get("m", 0))), 1)})
+            best = {}
+            for c in sorted(cands, key=lambda c: -c["e"]):
+                best.setdefault(c["pid"], c)  # un mercato per giocatore, il migliore
+            res.append({"g": eid, "out": o, "abbr": abbr, "plays": sorted(best.values(), key=lambda c: -c["e"])[:3]})
+    return res
+
+
+def text(items):
+    parts = []
+    for it in items:
+        o = it["out"]
+        s = "🚨 <b>%s</b> (%s) è <b>OUT</b> · di solito %d minuti" % (notify._esc(o["n"]), notify._esc(it["abbr"]), round(o["min"]))
+        if it["plays"]:
+            s += "\nCompagni nello stesso ruolo, linea ancora ferma:"
+            for c in it["plays"]:
+                s += "\n• %s Over %s %s @ <b>%.2f</b> (%s) · proiezione %.1f%s · valore +%d%%" % (
+                    notify._esc(c["n"]), c["line"], notify.MK_IT.get(c["m"], c["m"]), c["q"], c["book"], c["mu"],
+                    (" · %+.0f min" % c["dm"]) if c["dm"] >= 1 else "", round(c["e"] * 100))
+        else:
+            s += "\nNessun compagno con linea ferma e valore (linee già spostate o non ancora uscite)."
+        parts.append(s)
+    return "⚡ <b>Allarme Swift</b>\n\n" + "\n\n".join(parts) + \
+        "\n\n<i>Le linee si muovono in fretta: controlla sul tuo sito prima di giocare.</i>"
+
+
+def alert(app, new_out, snap, state, now, teams, log=print):
+    if not new_out:
+        return
+    sw = state.setdefault("swift", {})
+    sent = sw.setdefault("sent", {})
+    old = (now - dt.timedelta(days=3)).strftime("%Y-%m-%d")
+    for k in [k for k, d in sent.items() if d < old]:
+        del sent[k]
+    items = [it for it in plays(app, new_out, snap, teams) if "%s|%s" % (it["g"], it["out"]["pid"]) not in sent]
+    app["swift"] = [{"g": it["g"], "n": it["out"]["n"], "t": it["abbr"],
+                     "p": [[c["pid"], c["m"], c["line"], round(c["e"], 3)] for c in it["plays"]]} for it in items]
+    if not items:
+        return
+    tok, chat = notify._keys()
+    if not tok or not chat:
+        log("Allarme Swift: Telegram non impostato")
+        return
+    if notify._send(text(items)):
+        for it in items:
+            sent["%s|%s" % (it["g"], it["out"]["pid"])] = now.strftime("%Y-%m-%d")
+        log("Allarme Swift: inviato (%d giocatori Out)" % len(items))
