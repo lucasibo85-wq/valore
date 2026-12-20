@@ -146,6 +146,7 @@ def event_props(event_id, sport=NBA, markets=None, core=None, mapping=None):
         except (AttributeError, TypeError, IndexError):
             STATS["sample"] = {}
     lines = defaultdict(lambda: {"over": (0, ""), "under": (0, ""), "books": set(), "pairs": defaultdict(dict), "it": None})
+    t_ = {}  # chiave bookmaker -> nome leggibile
     for bk in data.get("bookmakers", []) or []:
         bkey = bk.get("key") or bk.get("title") or ""
         if any(x in (bkey + " " + str(bk.get("title") or "")).lower().replace(" ", "") for x in DFS):
@@ -154,6 +155,8 @@ def event_props(event_id, sport=NBA, markets=None, core=None, mapping=None):
         prices = {_dec(o.get("price")) for mk in bk.get("markets", []) or [] for o in mk.get("outcomes", []) or []}
         if prices and prices <= {2.0, None}:
             continue
+        bname = bk.get("title") or bkey
+        odds.SEEN[bname] = "PropLine (prop giocatori)"
         for mk in bk.get("markets", []) or []:
             mkey = str(mk.get("key") or "")
             m = mp.get(mkey)
@@ -175,6 +178,7 @@ def event_props(event_id, sport=NBA, markets=None, core=None, mapping=None):
                 if pr > d[side][0]:
                     d[side] = (pr, bk.get("title") or bkey)
                 d["pairs"][bkey][side] = pr
+                t_[bkey] = bk.get("title") or bkey
                 d["books"].add(bkey)
                 if bkey in ITALIAN and side == "over":
                     d["it"] = (pr, bk.get("title") or bkey)
@@ -216,7 +220,9 @@ def event_props(event_id, sport=NBA, markets=None, core=None, mapping=None):
         unders = sorted(pr["under"] for pr in d["pairs"].values() if pr.get("under"))
         med_u = round((unders[(len(unders) - 1) // 2] + unders[len(unders) // 2]) / 2, 3) if unders else None
         b365_u = next((pr.get("under") for k, pr in d["pairs"].items() if "bet365" in str(k).lower() and pr.get("under")), None)
+        # quote una per una dei bookmaker utili in Italia, alla linea principale: {nome: [over, under]}
+        per = {t_.get(k, k): [pr.get("over"), pr.get("under")] for k, pr in d["pairs"].items() if odds.is_it(t_.get(k, k)) and (pr.get("over") or pr.get("under"))}
         out.append({"player": player, "m": m, "line": point, "over": over, "under": d["under"][0] or None,
                     "book": book, "fair": round(fair, 4) if fair is not None else None, "nb": len(nv),
-                    "med": med_o, "b365": b365, "med_u": med_u, "b365_u": b365_u})
+                    "med": med_o, "b365": b365, "med_u": med_u, "b365_u": b365_u, "per": per})
     return out

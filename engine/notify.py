@@ -18,6 +18,7 @@ LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
 MW = {}  # peso del modello rispetto al mercato per sport (stimato sulle linee vere); senza stima 0.5
 MIN_W = 0.15  # sotto questo peso il modello non aggiunge niente al mercato: niente valore ne' avvisi per quello sport
 FOCUS = ("nba", "eul", "nfl")  # modalita' focus: avvisi solo per questi sport (config "focus"); la NFL vale solo con peso >= MIN_W
+MY_BOOKS = ()  # i miei bookmaker (config "my_books"): nel messaggio la quota migliore tra questi, se arriva nei dati
 BLACK = set()  # giocatori in lista nera (nomi normalizzati, liste.norm): niente avvisi
 UNDER_NFL_EXTRA = 0.06  # Under NFL: valore richiesto +6 punti rispetto agli altri (Telegram 12%, track 8%)
 MK_IT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A",
@@ -50,6 +51,18 @@ def _send(text):
     return ok
 
 
+def per_te(per, i):
+    """(quota, nome) piu' alta tra i miei bookmaker presenti nei dati; per = {nome: [quote]}."""
+    from . import odds
+    best = None
+    for n, v in (per or {}).items():
+        q = v[i] if v and len(v) > i else None
+        if q and q > 1 and any(odds.bkey(b) and (odds.bkey(b) in odds.bkey(n) or odds.bkey(n) in odds.bkey(b)) for b in MY_BOOKS):
+            if not best or q > best[0]:
+                best = (q, n)
+    return best
+
+
 def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -76,7 +89,6 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
         for i, p in enumerate((m["p1"], m["px"], m["p2"])):
             # quota MEDIANA dei bookmaker (come per le prop), non la migliore; senza mediana la sola quota disponibile
             q = od[12 + i] if len(od) > 14 and od[12 + i] else od[i]
-            k365 = od[15 + i] if len(od) > 17 and od[15 + i] else None
             pb = w12 * p + (1 - w12) * fr[i]
             e = pb * q - 1
             if xl_draw and i == 1:
@@ -86,7 +98,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                             "side": LABEL_1X2[i], "q": q, "p": pb, "label": "%s – %s: %s" % (m["h"], m["a"], LABEL_1X2[i]),
                             "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> (mediana) · modello %d%% · bookmaker %d%% · valore +%d%%%s" % (
                                 _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(fr[i] * 100), round(e * 100),
-                                (" · bet365 %.2f: %+d%%" % (k365, round((pb * k365 - 1) * 100))) if k365 else "")})
+                                (lambda b_: (" · per te %.2f %s (%+d%%)" % (b_[0], _esc(b_[1]), round((pb * b_[0] - 1) * 100))) if b_ else "")(
+                                    per_te(od[18] if len(od) > 18 and isinstance(od[18], dict) else {}, i)))})
     # prop dei giocatori con quota del bookmaker (solo over: in Italia gli under ci sono solo per la NFL)
     for sp, icon in (("nba", "🏀"), ("eul", "🇪🇺🏀"), ("nfl", "🏈"), ("mlb", "⚾"), ("soccer", "⚽")):
         if only is not None and sp not in only:
@@ -105,9 +118,10 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                     continue
                 line, over, under = row[0], row[1], row[2] if len(row) > 2 else None
                 g_ = lambda i: row[i] if len(row) > i and row[i] else None
-                # quota che si prende davvero: bet365 se c'e', altrimenti la MEDIANA dei bookmaker (non la migliore)
-                over = g_(7) or g_(6) or over
-                under = g_(9) or g_(8) or under
+                # valore sempre sulla quota MEDIANA dei bookmaker (non la migliore); "per te" a parte (MY_BOOKS)
+                over = g_(6) or over
+                under = g_(8) or under
+                per = row[10] if len(row) > 10 and isinstance(row[10], dict) else {}
                 fair = row[4] if len(row) > 4 else None
                 nb = row[5] if len(row) > 5 else 0
                 mu, r = p_["mk"][mk]
@@ -132,13 +146,15 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                     if not (lo <= e <= MAX_EV and q <= MAX_ODDS_PROP):
                         continue
                     sl = "Over" if side == "over" else "Under"
+                    pt = per_te(per, 0 if side == "over" else 1)
+                    pt_txt = (" · per te %.2f %s (%+d%%)" % (pt[0], _esc(pt[1]), round((pb * pt[0] - 1) * 100))) if pt else ""
                     out.append({"k": "%s|%s|%s%s" % (p_["g"], p_["id"], mk, "" if side == "over" else "|u"), "e": e, "t": t, "sport": sp,
                                 "g": p_["g"], "kind": "prop", "side": side,
                                 "pid": p_["id"], "m": mk, "line": float(line), "q": q, "p": pb,
                                 "label": "%s %s %s %s" % (p_["n"], sl, line, MK_IT.get(mk, mk)),
-                                "txt": "%s <b>%s</b> (%s vs %s)\n%s %s %s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
+                                "txt": "%s <b>%s</b> (%s vs %s)\n%s %s %s @ <b>%.2f</b> (mediana) · modello %d%% · bookmaker %d%% · valore +%d%%%s" % (
                                     icon, _esc(p_["n"]), _esc(p_.get("t", "")), _esc(p_.get("o", "")), sl, line, MK_IT.get(mk, mk), q,
-                                    round(pm_s * 100), round(imp * 100), round(e * 100))})
+                                    round(pm_s * 100), round(imp * 100), round(e * 100), pt_txt)})
     return sorted(out, key=lambda x: -x["e"])
 
 

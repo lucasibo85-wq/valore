@@ -451,6 +451,16 @@ def main():
     if not args.no_odds and cfg.get("odds", {}).get("enabled") and (odds.key() or propline.key()):
         odds_cache = safe("quote", fetch_odds, cfg, state, today, upcoming, teams, odds_cache) or odds_cache
         state["odds_cache"] = odds_cache
+        # bookmaker che arrivano davvero dai fornitori di quote (ultimi 14 giorni): l'app li mostra in "I miei bookmaker"
+        bs = store.read_json("books_seen.json", {})
+        for nm_, src_ in odds.SEEN.items():
+            x_ = bs.setdefault(nm_, {"src": [], "d": ""})
+            if src_ not in x_["src"]:
+                x_["src"].append(src_)
+            x_["d"] = iso(today)
+            x_["it"] = 1 if odds.is_it(nm_) else 0
+        bs = {k: v for k, v in bs.items() if v.get("d", "") >= iso(today - dt.timedelta(days=14))}
+        store.write_json("books_seen.json", bs)
         # archivio delle linee NBA (l'ultima prima della partita): serve allo storico difesa "come Props"
         lh = store.read_json("lines_hist.json", {})
         dates = {ev["id"]: ev["date"][:10] for s_, p_, l_, ev in upcoming if s_ == "nba"}
@@ -557,6 +567,7 @@ def main():
     safe("liste giocatori", liste.read_telegram, state, log)
     notify.BLACK = liste.keys(state, "nera")
     notify.FOCUS = tuple(cfg.get("focus") or notify.FOCUS)
+    notify.MY_BOOKS = tuple(cfg.get("my_books") or ())
     app["liste"] = {"nera": list(state["liste"]["nera"]), "forma": list(state["liste"]["forma"])}
     if state.get("tg_bot"):
         app["tgbot"] = state["tg_bot"]
@@ -625,6 +636,7 @@ def main():
                     (", CLV %d: a favore %.0f%%, contro %.0f%%" % (x["clv"]["n"], x["clv"]["pro"] * 100, x["clv"]["contro"] * 100)) if "clv" in x else ""))
     # calcio 1X2: peso del modello rispetto al mercato (quote di chiusura e risultati)
     safe("calcio 1X2 mercato", x12.update, app, state, now, matches, log)
+    app["books"] = {k: [v.get("it", 0), v.get("src", [])] for k, v in store.read_json("books_seen.json", {}).items()}
     diag["errors"] = ERRORS
     app["errors"] = ERRORS
     secure.write_outputs(OUT_DIR, {"app": app, "hist": hist, "results": results, "diag": diag})
@@ -946,7 +958,7 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                 budget_pl -= 1
                 pst[ev["id"]] = {"t": now.replace(microsecond=0).isoformat(), "n": len(rows)}
                 if rows:
-                    new.setdefault(ck, {})[ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365"), r.get("med_u"), r.get("b365_u")] for r in rows]
+                    new.setdefault(ck, {})[ev["id"]] = [[r["player"], r["m"], r["line"], r["over"], r["under"], r["book"], r.get("fair"), r.get("nb", 0), r.get("med"), r.get("b365"), r.get("med_u"), r.get("b365_u"), r.get("per") or {}] for r in rows]
                 log("PropLine %s %s – %s: %d linee" % (ck, nm_(an), nm_(hn), len(rows)))
         st["propline_used"] = propline.STATS.get("used_today")
         if propline.STATS.get("sample") is not None:
@@ -1029,7 +1041,9 @@ def fetch_odds(cfg, state, today, upcoming, teams, cache):
                     new["soccer"][ev["id"]] = [best["o1"], best["ox"], best["o2"], best["book"], best.get("f1"), best.get("fx"), best.get("f2"),
                                               best["b1"], best["bx"], best["b2"], best["ref"], best["nb"],
                                               # 12-14 quota mediana dei bookmaker, 15-17 bet365 (se c'e')
-                                              best.get("m1"), best.get("mx"), best.get("m2"), best.get("k1"), best.get("kx"), best.get("k2")]
+                                              best.get("m1"), best.get("mx"), best.get("m2"), best.get("k1"), best.get("kx"), best.get("k2"),
+                                              # 18 quote una per una dei bookmaker utili in Italia {nome: [1, X, 2]}
+                                              best.get("per") or {}]
         if done:
             st["last"] = now.replace(microsecond=0).isoformat()
 

@@ -67,6 +67,22 @@ def _remaining(headers):
         return None
 
 
+# bookmaker utili in Italia: di questi l'app riceve le quote una per una ("Migliore per te"); per gli altri solo
+# migliore e mediana. Confronto sul nome in minuscolo senza spazi/punteggiatura.
+IT_BOOKS = ("bet365", "sisal", "betwin", "bet360", "snai", "eurobet", "goldbet", "lottomatica", "williamhill", "betflag",
+            "planetwin", "better", "starcasino", "netbet", "admiral", "leovegas", "unibet", "betfair", "pinnacle", "888")
+SEEN = {}  # bookmaker visti in questo giro: nome -> fornitore (si salva in books_seen.json)
+
+
+def bkey(name):
+    return "".join(c for c in str(name or "").lower() if c.isalnum())
+
+
+def is_it(name):
+    k = bkey(name)
+    return any(x in k for x in IT_BOOKS)
+
+
 def _median(xs):
     xs = sorted(xs)
     n = len(xs)
@@ -93,8 +109,10 @@ def soccer_h2h(league, region):
         b365 = {}
         novig = []
         pin = None
+        per = {}
         for bk in ev.get("bookmakers", []):
             prices = {}
+            SEEN[bk.get("title") or bk.get("key") or "?"] = "The Odds API (calcio 1X2)"
             for mk in bk.get("markets", []):
                 if mk.get("key") != "h2h":
                     continue
@@ -107,6 +125,8 @@ def soccer_h2h(league, region):
                             b365[side] = float(o["price"])
                     if o["price"] > best[side][0]:
                         best[side] = (o["price"], bk.get("title", ""))
+            if len(prices) == 3 and all(v > 1 for v in prices.values()) and is_it(bk.get("title") or bk.get("key")):
+                per[bk.get("title") or bk.get("key")] = [prices["1"], prices["X"], prices["2"]]
             if len(prices) == 3 and all(v > 1 for v in prices.values()):
                 inv = {k: 1 / v for k, v in prices.items()}
                 tot = sum(inv.values())
@@ -120,7 +140,7 @@ def soccer_h2h(league, region):
                "b1": best["1"][1], "bx": best["X"][1], "b2": best["2"][1], "nb": len(novig),
                "ref": "Pinnacle" if pin else ("media" if novig else ""),
                "m1": _median(allp["1"]), "mx": _median(allp["X"]), "m2": _median(allp["2"]),
-               "k1": b365.get("1"), "kx": b365.get("X"), "k2": b365.get("2")}
+               "k1": b365.get("1"), "kx": b365.get("X"), "k2": b365.get("2"), "per": per}
         if fair:
             s_ = sum(fair.values())
             row.update({"f1": round(fair["1"] / s_, 4), "fx": round(fair["X"] / s_, 4), "f2": round(fair["2"] / s_, 4)})
