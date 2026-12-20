@@ -102,7 +102,7 @@ def main():
     check([c for c in notify.candidates(app_with(q14), now, only=("nfl",)) if c.get("side") == "under"], "focus con NFL: avviso")
     check(not notify.candidates(app_with(q14), now, only=("nba", "eul")), "focus senza NFL: nessun avviso")
     soc = {"soccer": {"matches": [{"id": "s1", "t": t, "lg": "x", "h": "A", "a": "B", "p1": 0.6, "px": 0.25, "p2": 0.15,
-                                   "odds": [2.0, 3.5, 6.0]}]}}
+                                   "odds": [1.95, 3.5, 6.0]}]}}
     check(notify.candidates(soc, now) and not notify.candidates(soc, now, only=notify.FOCUS), "calcio 1X2: fuori dal focus")
     print("Tutto a posto.")
 

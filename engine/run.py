@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly
+from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly, x12
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -623,6 +623,8 @@ def main():
                     ("%d prove, previsto %.0f%% uscito %.0f%%" % (x["n"], x["p"] * 100, x["y"] * 100)) if "n" in x else "nessun risultato ancora",
                     (", valore %d: rendimento %+.0f%% (migliore) / %+.0f%% (mediana)" % (x["picks"]["n"], x["picks"]["roi"] * 100, x["picks"]["roi_med"] * 100)) if "picks" in x else "",
                     (", CLV %d: a favore %.0f%%, contro %.0f%%" % (x["clv"]["n"], x["clv"]["pro"] * 100, x["clv"]["contro"] * 100)) if "clv" in x else ""))
+    # calcio 1X2: peso del modello rispetto al mercato (quote di chiusura e risultati)
+    safe("calcio 1X2 mercato", x12.update, app, state, now, matches, log)
     diag["errors"] = ERRORS
     app["errors"] = ERRORS
     secure.write_outputs(OUT_DIR, {"app": app, "hist": hist, "results": results, "diag": diag})

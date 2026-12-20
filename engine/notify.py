@@ -10,9 +10,10 @@ import os
 
 import requests
 
-from . import liste, models
+from . import liste, models, x12
 
 MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
+MAX_EV_1X2 = 0.12  # calcio 1X2 finche' il peso del modello non e' stimato: sopra e' quasi sempre un errore del modello
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
 MW = {}  # peso del modello rispetto al mercato per sport (stimato sulle linee vere); senza stima 0.5
 MIN_W = 0.15  # sotto questo peso il modello non aggiunge niente al mercato: niente valore ne' avvisi per quello sport
@@ -66,19 +67,23 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
         xl_draw = bool(m.get("xl"))  # campionati diversi: totale gol ancora da verificare -> niente pareggio
         if not od or not (t0 < m["t"][:16] <= t1) or m.get("p1") is None or not all(od[:3]):
             continue
-        inv = [1 / od[i] for i in range(3)]
-        tot = sum(inv)
+        fr = x12.fair(od)
+        w12 = MW.get("s1x2")
+        if w12 is not None and float(w12) < MIN_W:
+            continue  # il modello non aggiunge niente al mercato sull'1X2
+        cap = MAX_EV if w12 is not None else MAX_EV_1X2
+        w12 = 0.5 if w12 is None else float(w12)
         for i, p in enumerate((m["p1"], m["px"], m["p2"])):
             q = od[i]
-            pb = 0.5 * p + 0.5 * inv[i] / tot
+            pb = w12 * p + (1 - w12) * fr[i]
             e = pb * q - 1
             if xl_draw and i == 1:
                 continue
-            if min_ev <= e <= MAX_EV and q <= MAX_ODDS_TEAM:
+            if min_ev <= e <= cap and q <= MAX_ODDS_TEAM:
                 out.append({"k": "%s|1x2|%d" % (m["id"], i), "e": e, "t": m["t"], "sport": "soccer", "g": m["id"], "kind": "1x2",
                             "side": LABEL_1X2[i], "q": q, "p": pb, "label": "%s – %s: %s" % (m["h"], m["a"], LABEL_1X2[i]),
                             "txt": "⚽ <b>%s – %s</b> (%s)\n%s @ <b>%.2f</b> · modello %d%% · bookmaker %d%% · valore +%d%%" % (
-                                _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(inv[i] / tot * 100), round(e * 100))})
+                                _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(fr[i] * 100), round(e * 100))})
     # prop dei giocatori con quota del bookmaker (solo over: in Italia gli under ci sono solo per la NFL)
     for sp, icon in (("nba", "🏀"), ("eul", "🇪🇺🏀"), ("nfl", "🏈"), ("mlb", "⚾"), ("soccer", "⚽")):
         if only is not None and sp not in only:
