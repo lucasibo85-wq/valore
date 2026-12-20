@@ -251,7 +251,7 @@ const LS = {
 };
 const S = {
   data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false,
-  books: LS.get('books', ['bet365', 'Sisal', 'bet360win']), bookLast: LS.get('bookLast', 'bet365'),
+  books: LS.get('books', ['bet365', 'Sisal', 'bet360win']), bookLast: LS.get('bookLast', 'bet365'), focus: LS.get('focus', true),
   sport: LS.get('sport', 'nba'),
   myLg: LS.get('myLg', []),
   compact: LS.get('compact', false),
@@ -497,6 +497,10 @@ const evC = (pc, odds, push = 0) => Math.min(pc, 1 - push) * odds + push - 1;
 /** Sport in cui, sulle linee vere, il modello non aggiunge niente al mercato (peso < 15%): nessuna giocata consigliata.
     L'EV positivo resta solo come informazione: quota sopra la media dei bookmaker. */
 const MIN_W = 0.15;
+// modalita' focus: valore, giocate e avvisi solo sugli sport dove il modello e' seguito da vicino (NBA, Eurolega, NFL;
+// la NFL comunque solo quando il modello pesa almeno il 15% sul mercato). Gli altri sport restano consultabili.
+const FOCUS = ['nba', 'eul', 'nfl'];
+const offFocus = sport => S.focus && !FOCUS.includes(sport);
 const mktOnly = sport => { const W = (S.data.mw || {})[sport]; return W != null && W < MIN_W; };
 function kellyC(pc, odds, push = 0) {
   const p = Math.min(pc, 1 - push), b = odds - 1;
@@ -527,7 +531,8 @@ function evaluateRaw(sport, p, m) {
   }
   if (p.unrel && res.ev !== null) { res.ok = false; res.unrel = true; } // calcio tra campionati diversi: mai valore
   if (isBlack(p) && res.ev !== null) { res.ok = false; res.black = true; } // lista nera: mai tra le giocate
-  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow && !res.mo && !res.black;
+  if (offFocus(sport) && res.ev !== null) { res.ok = false; res.fo = true; } // fuori dalla modalita' focus
+  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow && !res.mo && !res.black && !res.fo;
   res.pFin = res.pc != null ? res.pc : res.odds ? pAdj(res.p, res.odds) : null;
   if (!cands.length) Object.assign(res, { side: 'over', p: pr.over });
   return res;
@@ -1519,6 +1524,7 @@ function todayPicks() {
   const out = [];
   const leagues = S.data.leagues || {};
   for (const sp of ['soccer', 'nba', 'eul', 'nfl', 'mlb']) {
+    if (offFocus(sp)) continue;
     for (const g of gamesList(sp)) {
       if (!inWin(g.t) || (S.live[g.id] && S.live[g.id].st === 'in')) continue;
       const b = bestTm(sp, g);
@@ -1971,6 +1977,8 @@ function viewStato() {
             <div class="calg"><span class="calm">Linea mossa${x.clv.under ? ` <small class="muted">(${x.clv.under} U)</small>` : ''}</span><span class="mono">${x.clv.n}</span><span></span><span class="mono"><span style="color:var(--good)">${pct(x.clv.pro)}</span> / <span style="color:var(--bad2)">${pct(x.clv.contro)}</span></span><span></span></div>` : ''}`).join('') +
           `<p class="note" style="margin-top:6px">Linea e quota vere (l'ultima prima del via) e proiezione di quel momento, confrontate con il risultato. «Con valore» = le giocate che l'app avrebbe segnalato (valore ≥ 5% con la quota mediana): rendimento puntando 1 € su ognuna, con la quota mediana dei bookmaker (la più vicina a quella che prendi), con la migliore e con bet365 se c'è. Se resta positivo con la mediana è un buon segno; servono almeno 100-200 giocate. «CLV»: per le giocate con valore alla prima linea vista, quante volte prima del via la linea si è mossa dalla parte del modello (salita per un Over, scesa per un Under, oppure stessa linea ma probabilità di quel lato aumentata): se il mercato si muove spesso verso il modello, il valore è vero. Bastano poche decine di giocate.</p>`; })()}`;
   return header('Stato dati', 'Copertura e affidabilità', '#/partite') + `</header><main>${themeCard()}
+    <div class="card" style="gap:8px"><div class="row between"><h2 style="margin:0">Modalità focus</h2><button class="chip ${S.focus ? 'on' : ''}" data-act="focus">${S.focus ? 'Attiva' : 'Spenta'}</button></div>
+      <p class="note" style="margin:0">${S.focus ? 'Valore, Oggi e Chicche solo per <b>NBA, Eurolega e NFL</b> (NFL solo quando il modello pesa almeno il 15% sul mercato: adesso ' + (mktOnly('nfl') ? 'no' : 'sì') + '). Gli altri sport si consultano ma senza giocate consigliate. Gli avvisi Telegram seguono la stessa regola.' : 'Valore su tutti gli sport (gli avvisi Telegram restano solo su NBA, Eurolega e NFL).'}</p></div>
     <div class="card" style="gap:0"><h2 style="padding-bottom:4px">Controlli del modello</h2><p class="small muted" style="margin:0 0 6px">Prove su partite già giocate e sulle linee vere dei bookmaker.</p>${controls}</div>
     ${D.odds ? `<div class="card" style="gap:8px"><h2>Quote automatiche (The Odds API)</h2>
       ${D.odds.key ? `<div class="grid3"><div class="kv"><span>Crediti usati oggi</span><span>${D.odds.used} / ${D.odds.budget}</span></div>
@@ -2117,6 +2125,7 @@ const buildChicche = () => memo('chicche', buildChiccheRaw);
 function buildChiccheRaw() {
   const val = [], err = [], chk = [];
   for (const sp of PROP_SPORTS) {
+    if (offFocus(sp)) continue;
     for (const p of players(sp)) {
       const out = p.st && /^(out|assente)/i.test(p.st);
       for (const [m, label] of mkList(sp, p)) {
@@ -2152,7 +2161,7 @@ function buildChiccheRaw() {
       }
     }
   }
-  for (const m of gamesList('soccer')) {
+  for (const m of offFocus('soccer') ? [] : gamesList('soccer')) {
     const ctx = `${(S.data.leagues || {})[m.lg] || 'Calcio'} · ${fmtTime(m.t)}`;
     const title = `${m.h} – ${m.a}`;
     const od = tmOdds(m);
@@ -2177,6 +2186,7 @@ function buildChiccheRaw() {
     }
   }
   for (const sp of ['nba', 'eul', 'nfl', 'nhl', 'mlb', 'tennis']) {
+    if (offFocus(sp)) continue;
     const lst = gamesList(sp);
     for (const m of lst) {
       if (!m.mk) continue;
@@ -2226,6 +2236,7 @@ function buildDailyRaw() {
   ensureHist();
   // ---------------- giocatori
   for (const sp of PROP_SPORTS) {
+    if (offFocus(sp)) continue;
     const games = {};
     for (const g of gamesList(sp)) if (inWin(g.t)) games[g.id] = g;
     for (const p of players(sp)) {
@@ -3034,7 +3045,7 @@ function playerRow(sport, p, m, e, showMk) {
   const val = e.ev !== null && e.ev > 0 && e.ok;
   const bern = BERNOULLI.has(m);
   const sideLbl = bern ? (e.side === 'over' ? 'Sì' : 'No') : (e.side === 'over' ? 'Over' : 'Under');
-  const badge = e.black || isBlack(p) ? `<span class="badge no">⛔ Lista nera</span>` : e.unrel ? `<span class="badge no">Non affidabile</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
+  const badge = e.black || isBlack(p) ? `<span class="badge no">⛔ Lista nera</span>` : e.unrel ? `<span class="badge no">Non affidabile</span>` : e.fo && e.ev > 0 ? `<span class="badge no">Fuori focus</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
   const proj = bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1);
   const projCol = bern ? 'var(--model)' : (e.side === 'under' ? e.mu < e.line : e.mu > e.line) ? 'var(--good)' : 'var(--text)';
   return `<a class="card pcard ${val ? 'value' : ''} ${isBlack(p) ? 'lsblk' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
@@ -3122,13 +3133,13 @@ function viewPlayer(sport, id, g, mq) {
     const ok = q ? playable(pp, q) : false;
     const ulow = sport === 'nfl' && side === 'under' && e2 !== null && e2 < 0.08;
     const mo = mktOnly(sport) && pc != null;
-    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo && !isBlack(p);
+    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo && !isBlack(p) && !offFocus(sport);
     const pf = pc != null ? pc : q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
       ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round(((S.data.mw || {})[sport] || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
-        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
+        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${offFocus(sport) && e2 > 0 ? ' · fuori dalla modalità focus' : mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
         <button class="btn small ghost" data-act="bkFrom" data-side="${side}">✓ L'ho giocata</button>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}
         ` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
@@ -4165,6 +4176,7 @@ function handle(act, el) {
     case 'multiStake': { const x = num(el.value); S.multiStake = x !== null && x >= 0 ? x : null; break; }
     case 'chTab': S.chTab = v; break;
     case 'onlyForm': S.onlyForm = !S.onlyForm; S.limit = 0; break;
+    case 'focus': S.focus = !S.focus; LS.set('focus', S.focus); S.ver = (S.ver || 0) + 1; break;
     case 'myQ': {
       const sp = el.dataset.sp, pl = findPlayer(sp, el.dataset.pid, el.dataset.g); if (!pl) return;
       const m = el.dataset.m, k = oddsKey(sp, pl, m), x = num(el.value), side = el.dataset.side;

@@ -128,6 +128,7 @@
     "backfill_days": 400,
     "days_ahead": 2
   },
+  "focus": ["nba", "eul", "nfl"],
   "liste": {
     "nera": [
       "Kevin Porter Jr."

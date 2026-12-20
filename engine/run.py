@@ -556,6 +556,7 @@ def main():
     liste.init(state, cfg)
     safe("liste giocatori", liste.read_telegram, state, log)
     notify.BLACK = liste.keys(state, "nera")
+    notify.FOCUS = tuple(cfg.get("focus") or notify.FOCUS)
     app["liste"] = {"nera": list(state["liste"]["nera"]), "forma": list(state["liste"]["forma"])}
     if state.get("tg_bot"):
         app["tgbot"] = state["tg_bot"]

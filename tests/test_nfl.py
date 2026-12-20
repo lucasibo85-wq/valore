@@ -97,6 +97,13 @@ def main():
         check(not got, "NFL con peso del modello 0%: nessun avviso, anche con quota molto alta")
     finally:
         notify.MW = {}
+    # modalita' focus: con only=("nba", "eul") la stessa giocata NFL non passa; il calcio 1X2 resta fuori
+    q14 = round(1.14 / pb, 3)
+    check([c for c in notify.candidates(app_with(q14), now, only=("nfl",)) if c.get("side") == "under"], "focus con NFL: avviso")
+    check(not notify.candidates(app_with(q14), now, only=("nba", "eul")), "focus senza NFL: nessun avviso")
+    soc = {"soccer": {"matches": [{"id": "s1", "t": t, "lg": "x", "h": "A", "a": "B", "p1": 0.6, "px": 0.25, "p2": 0.15,
+                                   "odds": [2.0, 3.5, 6.0]}]}}
+    check(notify.candidates(soc, now) and not notify.candidates(soc, now, only=notify.FOCUS), "calcio 1X2: fuori dal focus")
     print("Tutto a posto.")
 
 

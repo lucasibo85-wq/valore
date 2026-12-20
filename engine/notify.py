@@ -16,6 +16,7 @@ MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
 MW = {}  # peso del modello rispetto al mercato per sport (stimato sulle linee vere); senza stima 0.5
 MIN_W = 0.15  # sotto questo peso il modello non aggiunge niente al mercato: niente valore ne' avvisi per quello sport
+FOCUS = ("nba", "eul", "nfl")  # modalita' focus: avvisi solo per questi sport (config "focus"); la NFL vale solo con peso >= MIN_W
 BLACK = set()  # giocatori in lista nera (nomi normalizzati, liste.norm): niente avvisi
 UNDER_NFL_EXTRA = 0.06  # Under NFL: valore richiesto +6 punti rispetto agli altri (Telegram 12%, track 8%)
 MK_IT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A",
@@ -52,13 +53,13 @@ def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
+def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
     t0 = t_from or now.strftime("%Y-%m-%dT%H:%M")
     t1 = (now + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M")
     leagues = app.get("leagues", {})
     out = []
     # calcio 1X2
-    for m in app.get("soccer", {}).get("matches", []):
+    for m in (app.get("soccer", {}).get("matches", []) if only is None or "soccer" in only else []):
         od = m.get("odds")
         if m.get("unrel"):
             continue  # squadre di campionati diversi con stima grezza: niente valore
@@ -80,6 +81,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
                                 _esc(m["h"]), _esc(m["a"]), _esc(leagues.get(m["lg"], m["lg"])), LABEL_1X2[i], q, round(p * 100), round(inv[i] / tot * 100), round(e * 100))})
     # prop dei giocatori con quota del bookmaker (solo over: in Italia gli under ci sono solo per la NFL)
     for sp, icon in (("nba", "🏀"), ("eul", "🇪🇺🏀"), ("nfl", "🏈"), ("mlb", "⚾"), ("soccer", "⚽")):
+        if only is not None and sp not in only:
+            continue
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):
             t = t_of.get(p_["g"], "")
@@ -148,7 +151,7 @@ def run(app, state, now, log=print, max_items=5):
     for k in [k for k, d in sent.items() if d < old]:
         del sent[k]
     new, per_g, per_p = [], {}, set()
-    for c in candidates(app, now):
+    for c in candidates(app, now, only=FOCUS):
         if c["k"] in sent or len(new) >= max_items:
             continue
         pk = (c["g"], c.get("pid"))
