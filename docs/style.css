@@ -526,3 +526,5 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .chip.on.lsn{background:color-mix(in srgb,var(--bad2) 22%,transparent);color:var(--bad2);border-color:var(--bad2)}
 .lsnote{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:12px}
 .lsnote .btn{align-self:flex-start}
+.myq{width:58px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--bg2);color:var(--text);font:700 13px var(--mono);text-align:center;padding:0 4px;flex-shrink:0}
+.pk .qsrc{font-style:normal;font-size:9px;color:var(--muted);letter-spacing:.04em}

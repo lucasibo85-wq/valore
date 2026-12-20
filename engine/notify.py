@@ -93,6 +93,10 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None):
                 if mk in SKIP or mk not in p_.get("mk", {}) or not row or not row[1]:
                     continue
                 line, over, under = row[0], row[1], row[2] if len(row) > 2 else None
+                g_ = lambda i: row[i] if len(row) > i and row[i] else None
+                # quota che si prende davvero: bet365 se c'e', altrimenti la MEDIANA dei bookmaker (non la migliore)
+                over = g_(7) or g_(6) or over
+                under = g_(9) or g_(8) or under
                 fair = row[4] if len(row) > 4 else None
                 nb = row[5] if len(row) > 5 else 0
                 mu, r = p_["mk"][mk]

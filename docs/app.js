@@ -251,6 +251,7 @@ const LS = {
 };
 const S = {
   data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false,
+  books: LS.get('books', ['bet365', 'Sisal', 'bet360win']), bookLast: LS.get('bookLast', 'bet365'),
   sport: LS.get('sport', 'nba'),
   myLg: LS.get('myLg', []),
   compact: LS.get('compact', false),
@@ -467,9 +468,20 @@ const oddsKey = (sport, p, m) => sport + '|' + p.id + '|' + p.g + '|' + m;
 /** Linea e quote per giocatore/mercato: manuali, poi automatiche, poi linea di default */
 function lineFor(sport, p, m) {
   const man = S.manual[oddsKey(sport, p, m)];
-  if (man) return { line: man.line, over: man.over, under: man.under, src: 'manuale' };
   const auto = p.odds && p.odds[m];
-  if (auto) return { line: auto[0], over: auto[1], under: auto[2], src: auto[3] || 'auto', fair: auto[4] != null ? +auto[4] : null };
+  // quota scritta da te (la tua, del tuo sito): la probabilita' giusta del mercato resta se la linea e' la stessa
+  if (man) {
+    const same = auto && Number(auto[0]) === Number(man.line);
+    return { line: man.line, over: man.over, under: man.under, src: man.book ? 'tua · ' + man.book : 'manuale', mine: true,
+      fair: same && auto[4] != null ? +auto[4] : null, med: same ? (auto[6] || auto[1]) : null, medU: same ? (auto[8] || auto[2]) : null };
+  }
+  if (auto) {
+    // automatiche: bet365 se e' tra i tuoi siti e c'e'; altrimenti la quota MEDIANA dei bookmaker (non la migliore:
+    // la migliore di solito e' di un sito dove non giochi)
+    const b365 = (S.books || []).some(b => /bet365/i.test(b)) && auto[7];
+    return { line: auto[0], over: b365 ? auto[7] : (auto[6] || auto[1]), under: b365 && auto[9] ? auto[9] : (auto[8] || auto[2]),
+      src: b365 ? 'bet365' : 'mediana mercato', mine: !!b365, fair: auto[4] != null ? +auto[4] : null, med: auto[6] || auto[1], medU: auto[8] || auto[2] };
+  }
   const [mu] = p.mk[m] || [0];
   return { line: defaultLine(m, mu), over: null, under: null, src: null };
 }
@@ -500,7 +512,7 @@ function evaluateRaw(sport, p, m) {
   const cands = [];
   if (L.over) cands.push(['over', pr.over, L.over]);
   if (L.under && !noUnder(sport, m)) cands.push(['under', pr.under, L.under]);
-  const fS = side => L.fair == null || L.src === 'manuale' ? null : side === 'over' ? L.fair : 1 - L.fair;
+  const fS = side => L.fair == null ? null : side === 'over' ? L.fair : 1 - L.fair;
   for (const [side, pp, o] of cands) {
     const pc = calP(sport, pp, fS(side));
     const e = pc != null ? evC(pc, o, pr.push) : ev(pp, o, pr.push);
@@ -3031,9 +3043,9 @@ function playerRow(sport, p, m, e, showMk) {
         <span class="pname">${esc(p.n)} <small>${esc(p.t)}</small>${isForm(p) ? ' <span class="lsf">🔥 In forma</span>' : ''}</span>
         <span class="pline">${sideLbl} ${bern ? '' : e.line + ' '}${esc(mkLabel(sport, m))}${e.src ? '' : ' <small class="muted">(stima)</small>'}${bern ? '' : lineMove(p, m, e)}</span>
         ${p.st ? `<span class="tiny" style="color:var(--book)">${esc(p.st)}</span>` : ''}${sport === 'soccer' && p.lu ? (p.ps >= 0.9 ? '<span class="tiny" style="color:var(--good);font-weight:700">Titolare ✓</span>' : p.ps < 0.3 ? '<span class="tiny" style="color:var(--bad2);font-weight:700">In panchina</span>' : '') : ''}</div>
-      <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}${(() => { const o0 = (p.oo || {})[m]; return o0 && e.side === 'over' && e.src && e.src !== 'manuale' && Number(o0[0]) === Number(e.line) ? moveArrow(e.over, o0[1]) : ''; })()}</b></div>
+      <div class="pk"><span>QUOTA</span><b>${e.odds ? e.odds.toFixed(2) : (e.side === 'over' ? e.over : e.under) ? (e.side === 'over' ? e.over : e.under).toFixed(2) : '—'}</b><i class="qsrc">${e.mine ? (e.src === 'bet365' ? 'bet365' : 'tua') : e.over || e.under ? 'media' : ''}</i></div>
       <div class="pk"><span>PROIEZ.</span><b style="color:${projCol}">${proj}</b></div></div>
-    <div class="row" style="gap:6px;align-items:center">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span>${(() => { const x = mxGrade(sport, p, m); return x ? `<span class="tiny muted" style="margin-left:auto">Matchup</span>${mxBadge(x)}` : '<span style="margin-left:auto"></span>'; })()}${(() => {
+    <div class="row" style="gap:6px;align-items:center">${badge}<span class="tiny muted">${esc(p.t)} vs ${esc(p.o)}${isB(sport) ? ' · ' + p.m.toFixed(0) + ' min' : ''}</span>${(() => { const x = mxGrade(sport, p, m); return x ? `<span class="tiny muted" style="margin-left:auto">Matchup</span>${mxBadge(x)}` : '<span style="margin-left:auto"></span>'; })()}<input class="myq" inputmode="decimal" placeholder="tua" aria-label="La tua quota ${esc(p.n)}" value="${(() => { const mn = S.manual[oddsKey(sport, p, m)]; const v = mn && (e.side === 'under' ? mn.under : mn.over); return v || ''; })()}" data-act="myQ" data-sp="${sport}" data-pid="${esc(p.id)}" data-g="${esc(p.g)}" data-m="${m}" data-side="${e.side || 'over'}" data-line="${e.line}" onclick="event.preventDefault();event.stopPropagation()">${(() => {
       const sd = e.side || 'over';
       return favBtn({ sport, g: p.g, pid: p.id, m, side: sd, line: e.line, label: `${p.n} ${sideTxt(m, sd, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` }, 'width:34px;height:34px;flex-shrink:0');
     })()}</div>
@@ -3079,7 +3091,7 @@ function viewPlayer(sport, id, g, mq) {
   const H = 120;
   const hitsO = vals.filter(v => v > e.line).length;
   const bern = BERNOULLI.has(m);
-  const fOk = e.fair != null && e.src !== 'manuale';
+  const fOk = e.fair != null;
   const pcO = fOk ? calP(sport, e.pOver, e.fair) : null, pcU = fOk ? calP(sport, e.pUnder, 1 - e.fair) : null;
   const kO = e.over ? (pcO != null ? kellyC(pcO, e.over, e.push) : kelly(e.pOver, e.over, e.push)) * S.kellyFrac : 0;
   const kU = e.under ? (pcU != null ? kellyC(pcU, e.under, e.push) : kelly(e.pUnder, e.under, e.push)) * S.kellyFrac : 0;
@@ -3117,6 +3129,7 @@ function viewPlayer(sport, id, g, mq) {
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
       ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round(((S.data.mw || {})[sport] || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
         <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
+        <button class="btn small ghost" data-act="bkFrom" data-side="${side}">✓ L'ho giocata</button>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}
         ` : '<span class="tiny muted">Inserisci la quota</span>'}</div>`;
   };
@@ -4075,6 +4088,7 @@ function viewBank() {
   const N = S.bkNew;
   const form = `<div class="card" style="gap:10px"><h2>Nuova giocata</h2>
       <div class="field"><label for="bk-name">Evento</label><input id="bk-name" data-act="bkField" data-k="n" placeholder="es. Lakers-Pelicans · Thybulle over 6.5" value="${esc(N.n || '')}"></div>
+      <div class="chips"><span class="small muted" style="align-self:center">Sito</span>${S.books.map(b => `<button class="chip ${S.bookLast === b ? 'on' : ''}" data-act="bookLast" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div>
       <div class="seg" style="display:grid;grid-template-columns:1fr 1fr">${[['singola', 'Singola'], ['multipla', 'Multipla']].map(([k, l]) => `<button class="${N.t === k ? 'on' : ''}" data-act="bkType" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="grid2"><div class="field"><label for="bk-q">Quota totale</label><input id="bk-q" inputmode="decimal" data-act="bkField" data-k="q" placeholder="es. 1.95" value="${N.q || ''}"></div>
         <div class="field"><label for="bk-s">Puntata € <small class="muted">(facoltativa)</small></label><input id="bk-s" inputmode="decimal" data-act="bkField" data-k="s" placeholder="—" value="${N.s || ''}"></div></div>
@@ -4085,13 +4099,24 @@ function viewBank() {
       <div class="kv"><span>% vinte</span><span>${decided ? Math.round(won.length / decided * 100) + '%' : '—'}</span></div></div>
       ${tot ? `<div class="grid2"><div class="kv"><span>Profitto</span><span style="color:${profit >= 0 ? 'var(--good)' : 'var(--bad2)'}">${profit >= 0 ? '+' : '−'}${eur(Math.abs(profit))}</span></div>
         <div class="kv"><span>Rendimento</span><span>${(profit >= 0 ? '+' : '') + Math.round(profit / tot * 100)}%</span></div></div>` : ''}</div>` : '';
+  const wm = B.filter(b => b.med > 1 && b.q > 1);
+  const vsMed = wm.length ? wm.reduce((a, b) => a + (b.q / b.med - 1), 0) / wm.length : null;
+  const byBook = {};
+  for (const b of wm) (byBook[b.bk || '—'] = byBook[b.bk || '—'] || []).push(b.q / b.med - 1);
+  const qcard = vsMed != null ? `<div class="card" style="gap:6px"><h2>Le tue quote contro la media del mercato</h2>
+      <div class="list-row" style="border-top:0"><span>Tutte (${wm.length})</span><b class="mono" style="color:${vsMed >= 0 ? 'var(--good)' : 'var(--bad2)'}">${vsMed >= 0 ? '+' : '−'}${Math.abs(vsMed * 100).toFixed(1)}%</b></div>
+      ${Object.entries(byBook).map(([k, v]) => { const a = v.reduce((x, y) => x + y, 0) / v.length; return `<div class="list-row"><span>${esc(k)} (${v.length})</span><span class="mono" style="color:${a >= 0 ? 'var(--good)' : 'var(--bad2)'}">${a >= 0 ? '+' : '−'}${Math.abs(a * 100).toFixed(1)}%</span></div>`; }).join('')}
+      <p class="note" style="margin:0">Solo le giocate registrate con «L'ho giocata» (hanno la quota media del mercato di quel momento). Negativo = il tuo sito paga meno della media: quella parte di valore la perdi.</p></div>` : '';
+  const ALL_BOOKS = ['bet365', 'Sisal', 'bet360win', 'Snai', 'Eurobet', 'Goldbet', 'Lottomatica', 'William Hill', 'Betflag', 'Planetwin365'];
+  const bcard = `<div class="card" style="gap:8px"><h2>I tuoi siti</h2><div class="chips" style="flex-wrap:wrap">${ALL_BOOKS.concat(S.books.filter(b => !ALL_BOOKS.includes(b))).map(b => `<button class="chip ${S.books.includes(b) ? 'on' : ''}" data-act="book" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+      <p class="note" style="margin:0">Se bet365 è tra i tuoi siti e la sua quota arriva nei dati, l'app usa quella; altrimenti la quota media dei bookmaker. Per gli altri siti scrivi la tua quota nel campo «tua» della scheda: il valore si ricalcola su quella.</p></div>`;
   const list = B.slice().reverse().map(b => `<div class="card bkrow" style="gap:8px">
       <div class="row between" style="align-items:flex-start;gap:8px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
         <span class="b" style="font-size:15px">${esc(b.n)}</span>
-        <span class="tiny muted">${esc(fmtDay(b.d))} · ${b.t === 'multipla' ? 'Multipla' : 'Singola'} · quota <b class="mono" style="color:var(--text)">${Number(b.q).toFixed(2)}</b>${b.s ? ` · ${eur(b.s)}` : ''}</span></div>
+        <span class="tiny muted">${esc(fmtDay(b.d))} · ${b.t === 'multipla' ? 'Multipla' : 'Singola'}${b.bk ? ' · ' + esc(b.bk) : ''} · quota <b class="mono" style="color:var(--text)">${Number(b.q).toFixed(2)}</b>${b.med ? ` <small>(media ${Number(b.med).toFixed(2)})</small>` : ''}${b.s ? ` · ${eur(b.s)}` : ''}${b.t === 'multipla' && b.q > 1 ? ` · esce circa 1 volta su ${Math.max(2, Math.round(b.q * 1.1))}` : ''}</span></div>
         <button class="iconbtn" style="width:32px;height:32px;flex-shrink:0" data-act="bkDel" data-v="${esc(b.id)}" aria-label="Elimina ${esc(b.n)}">✕</button></div>
       <div class="seg" style="display:grid;grid-template-columns:repeat(3,1fr)">${BK_RES.map(([k, l]) => `<button class="${b.r === k ? 'on bk-' + k : ''}" data-act="bkRes" data-id="${esc(b.id)}" data-v="${k}">${l}</button>`).join('')}</div></div>`).join('');
-  return header('Bankroll', 'Le tue giocate') + `</header><main>${form}${sum}${list || '<div class="empty">Nessuna giocata registrata.</div>'}
+  return header('Bankroll', 'Le tue giocate') + `</header><main>${form}${sum}${qcard}${list || '<div class="empty">Nessuna giocata registrata.</div>'}${bcard}
     ${B.length ? '<button class="btn ghost small" data-act="bkExport">Esporta (copia di sicurezza)</button>' : ''}</main>`;
 }
 
@@ -4140,6 +4165,28 @@ function handle(act, el) {
     case 'multiStake': { const x = num(el.value); S.multiStake = x !== null && x >= 0 ? x : null; break; }
     case 'chTab': S.chTab = v; break;
     case 'onlyForm': S.onlyForm = !S.onlyForm; S.limit = 0; break;
+    case 'myQ': {
+      const sp = el.dataset.sp, pl = findPlayer(sp, el.dataset.pid, el.dataset.g); if (!pl) return;
+      const m = el.dataset.m, k = oddsKey(sp, pl, m), x = num(el.value), side = el.dataset.side;
+      const man = Object.assign({ line: Number(el.dataset.line) }, S.manual[k] || {});
+      if (x === null || x <= 1) { delete man[side]; } else { man[side] = x; man.book = S.bookLast; }
+      if (man.over || man.under) S.manual[k] = man; else delete S.manual[k];
+      save(); break;
+    }
+    case 'bkFrom': {
+      const c = currentPlayer(); if (!c) return;
+      const e = evaluate(c.sport, c.p, c.m), side = el.dataset.side;
+      const q = side === 'under' ? e.under : e.over;
+      if (!q) { toast('Scrivi prima la quota che hai preso'); return; }
+      const pm = side === 'under' ? e.pUnder : e.pOver;
+      const fs = e.fair != null ? (side === 'under' ? 1 - e.fair : e.fair) : null;
+      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n: `${c.p.n} ${sideTxt(c.m, side, e.line)} ${mkLabel(c.sport, c.m).toLowerCase()}`, t: 'singola', q: +q,
+        s: null, r: 'aperta', sp: c.sport, mk: c.m, bk: e.mine ? (S.manual[oddsKey(c.sport, c.p, c.m)] || {}).book || (e.src === 'bet365' ? 'bet365' : '') : '',
+        med: side === 'under' ? e.medU || null : e.med || null, p: calP(c.sport, pm, fs) ?? pm });
+      bkSave(); toast('Aggiunta al Bankroll'); return;
+    }
+    case 'book': { S.books = S.books.includes(v) ? S.books.filter(b => b !== v) : S.books.concat([v]); LS.set('books', S.books); S.ver = (S.ver || 0) + 1; break; }
+    case 'bookLast': S.bookLast = v; LS.set('bookLast', v); break;
     case 'lsSet': {
       const cp = currentPlayer(); if (!cp) return;
       const k = nk(cp.p.n), cur = listOf(cp.p.n), w = cur === v ? 'none' : v;
@@ -4160,7 +4207,7 @@ function handle(act, el) {
       const n = String(S.bkNew.n || '').trim(), q = num(S.bkNew.q), st = num(S.bkNew.s);
       if (!n) { toast('Scrivi il nome dell\'evento'); return; }
       if (q === null || q <= 1) { toast('Scrivi la quota totale (es. 1.95)'); return; }
-      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, r: 'aperta' });
+      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, r: 'aperta', bk: S.bookLast });
       bkSave(); S.bkNew = { t: S.bkNew.t || 'singola' }; toast('Giocata aggiunta'); break;
     }
     case 'bkRes': { const b = S.bk.find(x => x.id === el.dataset.id); if (b) { b.r = b.r === v ? 'aperta' : v; bkSave(); } break; }
