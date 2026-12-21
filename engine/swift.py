@@ -82,8 +82,9 @@ def detect(previews, upcoming, state, now, logs, log=print):
             tid = str(injt.get(pid) or g[0]["team"])
             if tid not in teams_ev:
                 continue
+            nw = ((state.get("tgnews") or {}).get("st") or {}).get(pid)
             out.setdefault(eid, []).append({"pid": pid, "n": g[0].get("name", "?"), "tid": tid, "min": round(mn, 1),
-                                            "pg": pos_group(g[0].get("pos", ""))})
+                                            "pg": pos_group(g[0].get("pos", "")), "news": nw[3] if nw and nw[0] == "Out" else ""})
     for eid in [e for e in prev_all if e not in seen]:
         del prev_all[eid]
     if out:
@@ -149,6 +150,8 @@ def text(items):
     for it in items:
         o = it["out"]
         s = "🚨 <b>%s</b> (%s) è <b>OUT</b> · di solito %d minuti" % (notify._esc(o["n"]), notify._esc(it["abbr"]), round(o["min"]))
+        if o.get("news"):
+            s += "\n📰 <i>%s</i>" % notify._esc(o["news"][:200])
         if it["plays"]:
             s += "\nCompagni nello stesso ruolo, linea ancora ferma:"
             for c in it["plays"]:

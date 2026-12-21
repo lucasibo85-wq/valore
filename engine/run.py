@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly, x12
+from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly, x12, tgnews
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -446,6 +446,11 @@ def main():
     # ---------------- Quote automatiche
     odds_cache = state.get("odds_cache", {})
     # allarme Swift: nuovi Out importanti (NBA) -> linee di quelle partite memorizzate e riscaricate subito
+    # notizie da canali Telegram pubblici (config "tg_news"): Out / in dubbio / gioca, prima del referto ESPN
+    tg_found, espn_inj = [], {k_: dict(v_.get("inj") or {}) for k_, v_ in previews.items()}
+    if cfg.get("tg_news"):
+        tg_found = safe("notizie Telegram", tgnews.read, cfg["tg_news"], state, now, upcoming, nba_logs, rosters, log, teams) or []
+        tgnews.apply(previews, state)
     sw_new = safe("allarme Swift", swift.detect, previews, upcoming, state, now, nba_logs, log) or {}
     sw_snap = swift.snapshot(odds_cache, sw_new, state) if sw_new else {}
     if not args.no_odds and cfg.get("odds", {}).get("enabled") and (odds.key() or propline.key()):
@@ -573,6 +578,8 @@ def main():
         app["tgbot"] = state["tg_bot"]
     app["mw"] = dict(notify.MW)
     safe("allarme Swift (invio)", swift.alert, app, sw_new, sw_snap, state, now, teams, log)
+    if tg_found:
+        safe("notizie Telegram (rientri)", tgnews.back_in, tg_found, espn_inj, state, now, teams, log)
     safe("avvisi Telegram", notify.run, app, state, now, log)
     if "nfl" in us_logs and us_logs["nfl"]:
         bt = safe("controllo NFL", backtest.nfl, us_logs["nfl"], today)
