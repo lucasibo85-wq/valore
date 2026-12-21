@@ -2842,11 +2842,17 @@ function viewPlayers(q) {
   const games = gamesList(sport).map(g => sport === 'soccer' ? [g.id, `${g.h} – ${g.a}`, g.t] : [g.id, `${g.a} @ ${g.h}`, g.t]);
   games.sort((a, b) => a[2].localeCompare(b[2]));
   if (S.game && !games.some(g => g[0] === S.game)) S.game = '';
-  let rows = all.filter(p => (!S.game || p.g === S.game) && (!toks.length || toks.every(t => normTxt(p.n + ' ' + p.t + ' ' + p.o).includes(t))))
+  // partite da guardare: quella aperta dal link, altrimenti le partite scelte (📌), altrimenti la giornata scelta
+  const gT = {};
+  for (const [id, , t] of games) gT[id] = t;
+  const pins = pinned();
+  const pinsHere = games.filter(g => pins[g[0]]).length;
+  const gOk = id => S.game ? id === S.game : pinsHere ? !!pins[id] : (!S.gDaySel || S.gDaySel === 'pin' || gDay(gT[id]) === S.gDaySel);
+  let rows = all.filter(p => gOk(p.g) && (!toks.length || toks.every(t => normTxt(p.n + ' ' + p.t + ' ' + p.o).includes(t))))
     .map(p => { const mm = p.mk[m] ? m : mkList(sport, p)[0][0]; return { p, mm, e: evaluate(sport, p, mm) }; });
   const viewSeg = `<div class="seg small">${[['schede', 'Schede'], ['filtri', '🔎 Filtri'], ['classifica', 'Classifica']].map(([k, l]) => `<button class="${(S.plView || 'schede') === k ? 'on' : ''}" data-act="plView" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (S.plView === 'filtri') {
-    const R = screenView(sport, m, all.filter(p => !S.game || p.g === S.game));
+    const R = screenView(sport, m, all.filter(p => gOk(p.g)));
     return header('Prop giocatori', 'Cerca con i filtri', null, `<div class="row">${searchBtn()}</div>`) + `<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">
     ${segHtml}${viewSeg}
     <div class="chips">${MARKETS[sport].map(([k, l]) => `<button class="chip ${k === m ? 'on' : ''}" data-act="market" data-v="${k}">${l}</button>`).join('')}</div>
@@ -2854,7 +2860,7 @@ function viewPlayers(q) {
     <main>${R}${updatedLine()}</main>`;
   }
   if (S.plView === 'classifica' && !toks.length) {
-    const R = rankView(sport, m, all.filter(p => !S.game || p.g === S.game));
+    const R = rankView(sport, m, all.filter(p => gOk(p.g)));
     return header('Prop giocatori', 'Classifica per categoria', null, `<div class="row"><a class="iconbtn" href="#/incolla" aria-label="Incolla quote">${ICON_PASTE}</a>${searchBtn()}</div>`) + `<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">
     ${segHtml}${viewSeg}
     <div class="chips">${MARKETS[sport].map(([k, l]) => `<button class="chip ${k === m ? 'on' : ''}" data-act="market" data-v="${k}">${l}</button>`).join('')}</div>
@@ -2866,7 +2872,7 @@ function viewPlayers(q) {
     // Trend: tutte le giocate consigliate della giornata, di tutti i mercati, mescolate (le migliori prima)
     rows = [];
     for (const p of players(sport)) {
-      if (S.game && p.g !== S.game) continue;
+      if (!gOk(p.g)) continue;
       if (p.st && /out|assente|dubbio|questionable|doubtful/i.test(p.st)) continue;
       for (const [mm] of mkList(sport, p)) {
         const e = evaluate(sport, p, mm);
@@ -2877,7 +2883,6 @@ function viewPlayers(q) {
   if (S.onlyValue) rows = rows.filter(r => r.e.ev !== null && r.e.ev > 0 && r.e.ok);
   if (S.onlyForm) rows = rows.filter(r => isForm(r.p));
   if (S.onlyUp) rows = rows.filter(r => r.p.up);
-  if (S.onlyPin && Object.keys(pinned()).length) rows = rows.filter(r => pinned()[r.p.g]);
   rows.sort((a, b) => {
     if (a.tr && b.tr) return b.e.ev - a.e.ev;
     if (S.sort === 'valore') {
@@ -2902,7 +2907,6 @@ function viewPlayers(q) {
       <button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button>
       <button class="chip ${S.onlyForm ? 'on' : ''}" data-act="onlyForm">🔥 In forma</button>
       <button class="chip ${S.onlyUp ? 'on' : ''}" data-act="onlyUp">📈 In crescita</button>
-      ${Object.keys(pinned()).length ? `<button class="chip ${S.onlyPin ? 'on' : ''}" data-act="onlyPin">📌 Partite scelte (${Object.keys(pinned()).length})</button>` : ''}
       <button class="chip ${S.compact ? 'on' : ''}" data-act="compact">${S.compact ? '☰ Compatta' : '▤ Estesa'}</button>
       <button class="chip" data-act="sort">${S.sort === 'valore' ? 'Ordina: valore' : 'Ordina: proiezione'}</button>
     </div></div></header>
@@ -2998,10 +3002,14 @@ function hitChips(sport, p, m, line, side) {
 /** Striscia delle partite (tocca per filtrare) */
 function gameStrip(sport, games) {
   if (games.length < 2) return '';
-  return `<div class="chips gstrip"><button class="gs ${!S.game ? 'on' : ''}" data-act="gamePick" data-v=""><b>Tutte</b><span>${games.length} partite</span></button>${games.map(([id, l, t]) => {
+  // giornate (dalle 8 alle 8 del mattino dopo) e scelta di piu' partite: tocca una partita per aggiungerla o toglierla
+  const pins = pinned();
+  const day = games.filter(([id, , t]) => !S.gDaySel || S.gDaySel === 'pin' ? true : gDay(t) === S.gDaySel || pins[id]);
+  const nSel = games.filter(g => pins[g[0]]).length;
+  return gDayChips(games.map(([id, , t]) => ({ id, t }))) + `<div class="chips gstrip"><button class="gs ${!S.game && !nSel ? 'on' : ''}" data-act="gameAll" data-v=""><b>${nSel ? 'Togli scelte' : 'Tutte'}</b><span>${nSel ? nSel + ' scelte' : day.length + ' partite'}</span></button>${day.map(([id, l, t]) => {
     const [a, h] = l.split(sport === 'soccer' ? ' – ' : ' @ ');
-    return `<button class="gs ${S.game === id ? 'on' : ''}" data-act="gamePick" data-v="${esc(id)}"><b>${esc(a || l)}</b><b>${esc(h || '')}</b><span>${(() => { const d = new Date(t); return isNaN(d) ? '' : esc(String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + (fmtTime(t).match(/\d\d:\d\d$/) || [''])[0]); })()}</span></button>`;
-  }).join('')}</div>`;
+    return `<button class="gs ${S.game === id || pins[id] ? 'on' : ''}" data-act="pinG" data-v="${esc(id)}" data-t="${esc(t)}"><b>${esc(a || l)}</b><b>${esc(h || '')}</b><span>${(() => { const d = new Date(t); return isNaN(d) ? '' : esc(String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + (fmtTime(t).match(/\d\d:\d\d$/) || [''])[0]); })()}</span></button>`;
+  }).join('')}</div>${nSel ? '<div class="small muted" style="margin-top:-4px">Tocca altre partite per aggiungerle, o di nuovo per toglierle. Le scelte valgono anche in Partite (📌).</div>' : ''}`;
 }
 /** Grafico a barre delle partite: verde sopra la linea, rosso sotto */
 function barChart(sport, p, m, line, side, win, filt) {
@@ -4339,7 +4347,8 @@ function handle(act, el) {
     case 'onlyForm': S.onlyForm = !S.onlyForm; S.limit = 0; break;
     case 'onlyUp': S.onlyUp = !S.onlyUp; S.limit = 0; break;
     case 'gDaySel': S.gDaySel = v; S.limit = 0; break;
-    case 'pinG': { const P = pinned(); if (P[v]) delete P[v]; else P[v] = el.dataset.t || new Date().toISOString(); S.pinG = P; LS.set('pinG', P); S.ver = (S.ver || 0) + 1; break; }
+    case 'gameAll': { S.game = ''; S.pinG = {}; LS.set('pinG', {}); S.limit = 0; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); S.ver = (S.ver || 0) + 1; break; }
+    case 'pinG': { if (S.game) { S.game = ''; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); } const P = pinned(); if (P[v]) delete P[v]; else P[v] = el.dataset.t || new Date().toISOString(); S.pinG = P; LS.set('pinG', P); S.ver = (S.ver || 0) + 1; break; }
     case 'onlyPin': S.onlyPin = !S.onlyPin; S.limit = 0; break;
     case 'focus': S.focus = !S.focus; LS.set('focus', S.focus); S.ver = (S.ver || 0) + 1; break;
     case 'myQ': {
