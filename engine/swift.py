@@ -102,14 +102,48 @@ def snapshot(odds_cache, new_out, state):
     return snap
 
 
-def plays(app, new_out, snap, teams):
-    """Per ogni nuovo Out: i compagni dello stesso ruolo con linea ferma e valore (al massimo 3)."""
+def matchup(app, hist, p, mk):
+    """Riga di contesto: come difende l'avversario contro quel ruolo in quel mercato (classifica DvP per ruolo) e
+    quante volte i giocatori di quel ruolo hanno superato la loro linea contro di lui nelle ultime 10 partite."""
+    opp, role = p.get("o", ""), pos_group(p.get("pos"))
+    dv = (((app.get("nba") or {}).get("dvpp") or {}).get(role) or {}).get(mk) or {}
+    out = ""
+    if opp in dv and len(dv) >= 10:
+        rank = sorted(dv, key=lambda t: -dv[t]).index(opp) + 1
+        out = "contro %s %s: %dª difesa più generosa su %d (%+d%%)" % ({"G": "le guardie", "F": "le ali", "C": "i centri"}.get(role, role),
+                                                                 MK_SHORT.get(mk, mk), rank, len(dv), round((dv[opp] - 1) * 100))
+    comps = models.NBA_MARKETS.get(mk) or [mk]
+    ix = {b: i for i, b in enumerate(models.NBA_BASE)}
+    ov = tot = 0
+    for g in ((hist or {}).get("nba_dvph") or {}).get(opp, [])[:10]:
+        for pl in (g[4] or {}).get(role, []) if len(g) > 4 else []:
+            ln = (pl[-1] or {}).get(mk) if isinstance(pl[-1], dict) else None
+            if not ln:
+                continue
+            try:
+                val = sum(float(pl[3 + ix[b]]) for b in comps)
+            except (KeyError, IndexError, TypeError, ValueError):
+                continue
+            tot += 1
+            ov += 1 if val > float(ln[0]) else 0
+    if tot >= 4:
+        out += ("; " if out else "") + "over %d su %d delle linee in quel ruolo contro di loro" % (ov, tot)
+    return out
+
+
+MK_SHORT = {"pts": "punti", "reb": "rimbalzi", "ast": "assist", "fg3m": "triple", "pra": "P+R+A", "pr": "P+R", "pa": "P+A", "ra": "R+A"}
+
+
+def plays(app, new_out, snap, teams, hist=None):
+    """Per ogni nuovo Out: i compagni dello stesso ruolo con valore (al massimo 3), con la linea ferma o gia' mossa
+    dopo la notizia, la difesa avversaria contro quel ruolo e, a parte, quelli la cui linea si e' gia' mossa e non ha
+    piu' valore."""
     res = []
     players = (app.get("nba") or {}).get("players") or []
     for eid, outs in new_out.items():
         for o in outs:
             abbr = (teams.get("nba", {}).get(o["tid"]) or {}).get("abbr", "?")
-            cands = []
+            cands, gone = [], []
             for p in players:
                 if p.get("g") != eid or p.get("t") != abbr or p.get("id") == o["pid"]:
                     continue
@@ -122,10 +156,11 @@ def plays(app, new_out, snap, teams):
                     if not row or mk not in (p.get("mk") or {}):
                         continue
                     old = snap.get(eid, {}).get((_key(p["n"]), mk))
-                    if not old or float(old[0]) != float(row[0]):
-                        continue  # linea nuova o gia' spostata
+                    if not old:
+                        continue  # linea uscita dopo la notizia: non si sa se si e' mossa
+                    moved = float(old[0]) != float(row[0])
                     g_ = lambda i: row[i] if len(row) > i and row[i] else None
-                    q = g_(7) or g_(6) or g_(1)
+                    q = g_(6) or g_(1)  # quota mediana dei bookmaker
                     fair = g_(4)
                     if not q or not fair:
                         continue
@@ -134,14 +169,25 @@ def plays(app, new_out, snap, teams):
                     w_ = float(notify.MW.get("nba", 0.5))
                     pb = w_ * pm + (1 - w_) * fair
                     e = pb * q - 1
+                    dm = round(float(p.get("m", 0)) - float(p.get("m0", p.get("m", 0))), 1)
                     if e < MIN_EV or q > notify.MAX_ODDS_PROP:
+                        if moved and float(row[0]) > float(old[0]):
+                            gone.append({"n": p["n"], "m": mk, "l0": old[0], "l1": row[0]})
                         continue
-                    cands.append({"pid": p["id"], "n": p["n"], "m": mk, "line": row[0], "q": q, "book": "bet365" if g_(7) else "media",
-                                  "mu": mu, "e": e, "dm": round(float(p.get("m", 0)) - float(p.get("m0", p.get("m", 0))), 1)})
+                    pt = notify.per_te(row[10] if len(row) > 10 and isinstance(row[10], dict) else {}, 0)
+                    cands.append({"pid": p["id"], "n": p["n"], "m": mk, "line": row[0], "l0": old[0], "moved": moved, "q": q,
+                                  "mu": mu, "e": e, "dm": dm, "pt": pt, "pb": pb, "mx": matchup(app, hist, p, mk)})
             best = {}
-            for c in sorted(cands, key=lambda c: -c["e"]):
-                best.setdefault(c["pid"], c)  # un mercato per giocatore, il migliore
-            res.append({"g": eid, "out": o, "abbr": abbr, "plays": sorted(best.values(), key=lambda c: -c["e"])[:3]})
+            for c in sorted(cands, key=lambda c: (c["moved"], -c["e"])):
+                best.setdefault(c["pid"], c)  # un mercato per giocatore: prima le linee ferme, poi il valore
+            seen = set()
+            gone_u = []
+            for x in gone:
+                if x["n"] not in seen and x["n"] not in {c["n"] for c in best.values()}:
+                    seen.add(x["n"])
+                    gone_u.append(x)
+            res.append({"g": eid, "out": o, "abbr": abbr, "plays": sorted(best.values(), key=lambda c: (c["moved"], -c["e"]))[:3],
+                        "gone": gone_u[:3]})
     return res
 
 
@@ -153,19 +199,26 @@ def text(items):
         if o.get("news"):
             s += "\n📰 <i>%s</i>" % notify._esc(o["news"][:200])
         if it["plays"]:
-            s += "\nCompagni nello stesso ruolo, linea ancora ferma:"
+            s += "\nCompagni nello stesso ruolo con valore:"
             for c in it["plays"]:
-                s += "\n• %s Over %s %s @ <b>%.2f</b> (%s) · proiezione %.1f%s · valore +%d%%" % (
-                    notify._esc(c["n"]), c["line"], notify.MK_IT.get(c["m"], c["m"]), c["q"], c["book"], c["mu"],
+                st = "linea ferma" if not c["moved"] else "⚠️ linea già mossa %s → %s" % (c["l0"], c["line"])
+                s += "\n• %s Over %s %s @ <b>%.2f</b> (mediana) · %s · proiezione %.1f%s · valore +%d%%" % (
+                    notify._esc(c["n"]), c["line"], notify.MK_IT.get(c["m"], c["m"]), c["q"], st, c["mu"],
                     (" · %+.0f min" % c["dm"]) if c["dm"] >= 1 else "", round(c["e"] * 100))
+                if c.get("pt"):
+                    s += " · per te %.2f %s (%+d%%)" % (c["pt"][0], notify._esc(c["pt"][1]), round((c["pb"] * c["pt"][0] - 1) * 100))
+                if c.get("mx"):
+                    s += "\n   ↳ %s" % notify._esc(c["mx"])
         else:
-            s += "\nNessun compagno con linea ferma e valore (linee già spostate o non ancora uscite)."
+            s += "\nNessun compagno nello stesso ruolo con valore."
+        if it.get("gone"):
+            s += "\nGià mosse, senza più valore: " + ", ".join("%s %s %s → %s" % (notify._esc(x["n"]), notify.MK_IT.get(x["m"], x["m"]), x["l0"], x["l1"]) for x in it["gone"])
         parts.append(s)
     return "⚡ <b>Allarme Swift</b>\n\n" + "\n\n".join(parts) + \
         "\n\n<i>Le linee si muovono in fretta: controlla sul tuo sito prima di giocare.</i>"
 
 
-def alert(app, new_out, snap, state, now, teams, log=print):
+def alert(app, new_out, snap, state, now, teams, log=print, hist=None):
     if not new_out:
         return
     sw = state.setdefault("swift", {})
@@ -173,7 +226,7 @@ def alert(app, new_out, snap, state, now, teams, log=print):
     old = (now - dt.timedelta(days=3)).strftime("%Y-%m-%d")
     for k in [k for k, d in sent.items() if d < old]:
         del sent[k]
-    items = [it for it in plays(app, new_out, snap, teams) if "%s|%s" % (it["g"], it["out"]["pid"]) not in sent]
+    items = [it for it in plays(app, new_out, snap, teams, hist) if "%s|%s" % (it["g"], it["out"]["pid"]) not in sent]
     app["swift"] = [{"g": it["g"], "n": it["out"]["n"], "t": it["abbr"],
                      "p": [[c["pid"], c["m"], c["line"], round(c["e"], 3)] for c in it["plays"]]} for it in items]
     if not items:

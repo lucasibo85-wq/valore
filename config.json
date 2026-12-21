@@ -130,6 +130,7 @@
   },
   "focus": ["nba", "eul", "nfl"],
   "tg_news": ["nba_injurynews"],
+  "assenze_v2": false,
   "my_books": ["bet365", "Betwin369", "Sisal"],
   "liste": {
     "nera": [

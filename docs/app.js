@@ -2067,6 +2067,18 @@ function viewStato() {
       <div class="list-row"><span>Peso del modello</span><b class="mono">${w != null ? Math.round(w * 100) + '%' : '50% (provvisorio)'}</b></div>
       ${x && x.n >= 30 ? `<div class="list-row"><span>Errore (log-loss): modello / mercato / miscela</span><span class="mono">${x.ll_mod.toFixed(3)} / ${x.ll_mkt.toFixed(3)} / ${x.ll_w.toFixed(3)}</span></div>` : ''}
       <p class="note" style="margin:0">Sull'1X2 la probabilità è il modello mescolato con quella giusta del mercato. Il peso si stima da solo sulle quote di chiusura e sui risultati: si usa da 300 partite${x && x.n < 300 ? ` (mancano ${300 - x.n})` : ''}. Fino ad allora: 50% e valore oltre il +12% in grigio, «da verificare». Più basso è l'errore, meglio è.</p></div>`; })()}
+    ${(() => { const x = (S.data.bt || {}).assenze; if (!x || !x.vecchio) return '';
+      const row = (lab, k, sub) => { const o = (x[sub ? 'vecchio_diversi' : 'vecchio'] || {})[k], n = (x[sub ? 'nuovo_diversi' : 'nuovo'] || {})[k], d = (x[sub ? 'nuovo_dvp_diversi' : 'nuovo_dvp'] || {})[k];
+        if (o == null || n == null) return '';
+        const better = n < o - 0.005;
+        return `<div class="list-row"><span>${lab}</span><span class="mono">${o.toFixed(2)} → <b style="color:${better ? 'var(--good)' : n > o + 0.005 ? 'var(--bad2)' : 'var(--text2)'}">${n.toFixed(2)}</b>${d != null ? ` <small class="muted">(+ruolo ${d.toFixed(2)})</small>` : ''}</span></div>`; };
+      const ok = x.nuovo.min < x.vecchio.min && x.nuovo.pra < x.vecchio.pra;
+      return `<div class="card" style="gap:4px"><h2 style="margin:0">Assenze: metodo nuovo (prova)</h2>
+        <p class="small muted" style="margin:0">${x.partite} partite dell'ultimo anno con un titolare out appena fermato · ${(x.vecchio.n || x.giocatori)} compagni · ${x.con_storico} con lo storico «senza di lui». Errore medio: attuale → nuovo (più basso = meglio).</p>
+        ${row('Minuti', 'min')}${row('Punti', 'pts')}${row('Rimbalzi', 'reb')}${row('Assist', 'ast')}${row('P+R+A', 'pra')}
+        ${x.vecchio_diversi && x.vecchio_diversi.n ? `<div class="small muted" style="margin-top:6px">Solo dove i due metodi differiscono di almeno 2 minuti (${x.vecchio_diversi.n} casi)</div>${row('Minuti', 'min', 1)}${row('P+R+A', 'pra', 1)}` : ''}
+        <div class="list-row"><span>Stato</span><b>${x.attivo ? 'attivo nelle proiezioni' : ok ? 'migliore: si può attivare' : 'non attivo: non sbaglia meno'}</b></div>
+        <p class="note" style="margin:0">Metodo nuovo: minuti dell'assente per ruolo, storico delle partite senza di lui (solo con tutti gli altri titolari e senza finali con le riserve), tiri/assist/rimbalzi a chi usa già la palla. «+ruolo» = in più la difesa avversaria per ruolo (solo prova). La prova si rifà ogni giorno.</p></div>`; })()}
     <div class="card" style="gap:0"><h2 style="padding-bottom:4px">Controlli del modello</h2><p class="small muted" style="margin:0 0 6px">Prove su partite già giocate e sulle linee vere dei bookmaker.</p>${controls}</div>
     ${D.odds ? `<div class="card" style="gap:8px"><h2>Quote automatiche (The Odds API)</h2>
       ${D.odds.key ? `<div class="grid3"><div class="kv"><span>Crediti usati oggi</span><span>${D.odds.used} / ${D.odds.budget}</span></div>

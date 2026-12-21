@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly, x12, tgnews
+from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly, x12, tgnews, assenze
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -514,6 +514,17 @@ def main():
     if cfg.get("tennis", {}).get("enabled"):
         app["tennis"] = {"matches": []}
         safe("tennis", tennis.build, app, t_matches, t_up)
+    global ASSENZE_V2
+    ASSENZE_V2 = bool(cfg.get("assenze_v2"))
+    # prova del metodo nuovo delle assenze (una volta al giorno): metodo attuale contro nuovo contro nuovo + difesa per ruolo
+    if nba_logs and state.get("assenze_bt", {}).get("d") != iso(today):
+        bt_a = safe("prova assenze", assenze.backtest, nba_logs, today, 365)
+        if bt_a:
+            state["assenze_bt"] = {"d": iso(today), "r": bt_a}
+            log("Prova assenze (%d partite con un titolare out): errore minuti %.2f -> %.2f, P+R+A %.2f -> %.2f (attuale -> nuovo)" % (
+                bt_a["partite"], bt_a["vecchio"]["min"], bt_a["nuovo"]["min"], bt_a["vecchio"]["pra"], bt_a["nuovo"]["pra"]))
+    if state.get("assenze_bt"):
+        app.setdefault("bt", {})["assenze"] = dict(state["assenze_bt"]["r"], attivo=1 if ASSENZE_V2 else 0)
     if cfg["nba"].get("enabled"):
         safe("NBA", build_nba, app, nba_logs, upcoming, previews, teams, today, odds_cache, hist, calib_factors(state, "nba"), matches,
              store.read_json("lines_hist.json", {}), rosters=rosters)
@@ -577,7 +588,7 @@ def main():
     if state.get("tg_bot"):
         app["tgbot"] = state["tg_bot"]
     app["mw"] = dict(notify.MW)
-    safe("allarme Swift (invio)", swift.alert, app, sw_new, sw_snap, state, now, teams, log)
+    safe("allarme Swift (invio)", swift.alert, app, sw_new, sw_snap, state, now, teams, log, hist)
     if tg_found:
         safe("notizie Telegram (rientri)", tgnews.back_in, tg_found, espn_inj, state, now, teams, log)
     safe("avvisi Telegram", notify.run, app, state, now, log)
@@ -1159,6 +1170,9 @@ def spread_home(odds, home_abbr, away_abbr):
     return float(sp) if sp not in (None, "") else None
 
 
+ASSENZE_V2 = False  # config "assenze_v2": minuti e palloni degli assenti per ruolo + storico (si accende dopo la prova)
+
+
 def trend_up(games, today):
     """Etichetta "In crescita": nelle ultime 4 partite piu' minuti o piu' produzione (P+R+A) delle 10 prima.
     games: partite del giocatore dalla piu' recente. None se non c'e' una crescita netta."""
@@ -1191,6 +1205,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
     Vale anche per l'Eurolega (bsp="eul"): partite da 40 minuti, quindi 200 minuti di squadra.
     """
     team_min = 240 if bsp == "nba" else 200
+    a_idx = assenze.TeamIndex(logs) if ASSENZE_V2 else None
     s_month = 10 if bsp == "nba" else 9
     if not logs:
         return
@@ -1373,6 +1388,7 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
             spread = None if hsp is None else (hsp if side == "home" else -hsp)
             cands = []
             missing = []  # giocatori di rotazione assenti
+            fresh = []  # assenti "freschi" (metodo nuovo delle assenze)
             for pid in current.get(tid, []):
                 games = by_player[pid]
                 # non ha ancora giocato in questa stagione: fuori, a meno che il bookmaker abbia una sua linea per
@@ -1405,6 +1421,8 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 if av == 0.0 or (len(after) >= 4 and not long_ret):
                     if exp_min >= 12:
                         missing.append((games[0]["name"], exp_min, sum(float(r["pts"]) for r in last10) / len(last10)))
+                        if av == 0.0 and len(after) <= 2:  # assenza "fresca": i compagni non l'hanno ancora assorbita
+                            fresh.append({"pid": pid, "pg": assenze.pg(games[0].get("pos")), "exp": exp_min, "rate": assenze.rates(games)})
                     continue
                 if exp_min < 8:
                     continue
@@ -1425,6 +1443,14 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 k_ = (team_min + 5) / tot_min
                 for c in cands:
                     c["add"] = c["exp"] * (k_ - 1)
+            if ASSENZE_V2 and fresh and a_idx is not None:
+                mix_, bon_, note_ = assenze.plan([{"pid": c["pid"], "pg": assenze.pg(c["games"][0].get("pos")), "exp": c["exp"], "av": c["av"],
+                                                   "rate": assenze.rates(c["games"])} for c in cands], fresh, team_min, a_idx, tid, iso(today))
+                for c in cands:
+                    c["add"] = mix_.get(c["pid"], c.get("add", 0.0))
+                    c["bonus"] = bon_.get(c["pid"]) or {}
+                if note_:
+                    notes_team.append("Minuti e palloni degli assenti per ruolo (%s)" % note_)
             for c in cands:
                 c["exp2"] = max(4.0, c["exp"] + c.get("add", 0.0))
                 if b2b and c["exp2"] >= 28:
@@ -1446,6 +1472,13 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                 # partenza dalla media recente del giocatore (ultime 12), non da quella del ruolo: altrimenti chi tira o
                 # prende rimbalzi meno della media del suo ruolo (giocatori di contorno) veniva gonfiato
                 c["proj"] = models.project(c["games"], "nba", markets, priors, c["exp2"], var_min, fac, 12, 60, own_prior=True)
+                if c.get("bonus"):
+                    # palloni degli assenti (tiri, assist, rimbalzi) oltre ai minuti in piu'
+                    for m_, comps_ in markets.items():
+                        bb = sum(c["bonus"].get(b_, 0.0) * fac.get(b_, 1.0) for b_ in comps_)
+                        if bb > 0 and m_ in c["proj"] and m_ not in models.BERNOULLI:
+                            mu_, r_ = c["proj"][m_]
+                            c["proj"][m_] = (round(mu_ + bb, 3), r_)
                 c["var_min"] = var_min
             # --- coerenza con i totali di squadra
             ta = team_avg.get(tid)

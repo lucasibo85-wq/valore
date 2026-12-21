@@ -63,11 +63,19 @@ def main():
          "mk": {"pts": [15.0, 12]}, "odds": {"pts": row(10.5)}},
     ]}}
     res = swift.plays(app, new, snap, TEAMS)
-    ids = [c["pid"] for c in res[0]["plays"]]
-    check(ids == ["2"], "solo l'ala con linea ferma e valore (non quella gia' spostata, non l'altro ruolo): %s" % ids)
+    ids = [(c["pid"], c["moved"]) for c in res[0]["plays"]]
+    check(ids == [("2", False), ("3", True)], "ali con valore: prima la linea ferma, poi quella gia' mossa; la guardia (altro ruolo) no: %s" % ids)
     check(res[0]["plays"][0]["dm"] == 6, "nel messaggio i minuti in piu' (+6)")
     txt = swift.text(res)
-    check("Mikal Prova" in txt and "Ala Ferma Over 14.5 punti" in txt, "testo del messaggio")
+    check("Mikal Prova" in txt and "Ala Ferma Over 14.5 punti" in txt and "linea ferma" in txt, "testo del messaggio")
+    check("linea già mossa 12.5 → 15.5" in txt, "nel messaggio: linea del compagno gia' mossa dopo la notizia")
+    # matchup: difesa avversaria contro il ruolo e over delle linee nelle ultime partite
+    app["nba"]["dvpp"] = {"F": {"pts": dict({"LAL": 1.12}, **{"T%d" % i: 1.0 - i * 0.01 for i in range(12)})}}
+    for pl in app["nba"]["players"]:
+        pl["o"] = "LAL"
+    hist = {"nba_dvph": {"LAL": [["2026-12-1%d" % i, "X", 1, {}, {"F": [["A. B", 30, 1, 20, 5, 3, 1, 0, 2, 1, [], {"pts": [15.5, 1.9]}]]}] for i in range(6)]}}
+    mx = swift.matchup(app, hist, app["nba"]["players"][0], "pts")
+    check("1ª difesa più generosa su 13 (+12%)" in mx and "over 6 su 6" in mx, "riga matchup: %s" % mx)
     sent = []
     notify._send, keys0 = (lambda t: sent.append(t) or True), notify._keys
     notify._keys = lambda: ("tok", "chat")
