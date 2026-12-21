@@ -250,7 +250,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('valore.' + k, JSON.stringify(v)); } catch (e) { /* archivio non disponibile */ } },
 };
 const S = {
-  data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false, onlyUp: false,
+  data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false, onlyUp: false, pinG: LS.get('pinG', {}), gDaySel: '', onlyPin: false,
   books: (LS.get('books', ['bet365', 'Betwin369', 'Sisal']) || []).map(b => b === 'bet360win' ? 'Betwin369' : b), bookLast: LS.get('bookLast', 'bet365'), focus: LS.get('focus', true),
   sport: LS.get('sport', 'nba'),
   myLg: LS.get('myLg', []),
@@ -326,6 +326,35 @@ function dayHdr(iso) {
   const pre = /^Oggi/.test(f) ? 'Oggi · ' : /^Domani/.test(f) ? 'Domani · ' : '';
   return `<div class="dayhdr">${esc(pre + d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>`;
 }
+/** Giornata di gioco: dalle 8 del mattino alle 8 del mattino dopo (le partite NBA della notte stanno con la sera
+ *  prima). Chiave = data del giorno in cui la giornata comincia. */
+const gDay = iso => { const d = new Date(new Date(iso).getTime() - 8 * 3600000); return isNaN(d) ? '' : d.toDateString(); };
+function gDayLabel(key) {
+  const d = new Date(key), t = new Date(new Date().getTime() - 8 * 3600000); t.setHours(0, 0, 0, 0);
+  const diff = Math.round((d - t) / 86400000);
+  const w = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  return (diff === 0 ? 'Oggi · stasera e stanotte' : diff === 1 ? 'Domani · ' + w : diff === -1 ? 'Ieri' : w);
+}
+const gDayShort = key => { const d = new Date(key), t = new Date(new Date().getTime() - 8 * 3600000); t.setHours(0, 0, 0, 0);
+  const diff = Math.round((d - t) / 86400000); return diff === 0 ? 'Oggi' : diff === 1 ? 'Domani' : d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }); };
+const gDayHdr = key => `<div class="dayhdr">${esc(gDayLabel(key))}</div>`;
+/** Partite scelte (📌): le statistiche dei giocatori si possono guardare solo per queste. Restano salvate fino a 6 ore dopo l'inizio */
+function pinned() {
+  const now = Date.now(), P = S.pinG || {};
+  for (const [k, t] of Object.entries(P)) if (now - new Date(t).getTime() > 6 * 3600000) delete P[k];
+  return P;
+}
+/** Selettore delle giornate (chip) sopra l'elenco: tutte, oppure una giornata alla volta */
+function gDayChips(list) {
+  const cnt = {};
+  for (const g of list) { const k = gDay(g.t); if (k) cnt[k] = (cnt[k] || 0) + 1; }
+  const keys = Object.keys(cnt).sort((a, b) => new Date(a) - new Date(b));
+  if (S.gDaySel && S.gDaySel !== 'pin' && !cnt[S.gDaySel]) S.gDaySel = '';
+  const np = Object.keys(pinned()).length;
+  return keys.length > 1 || np ? `<div class="chips"><button class="chip ${!S.gDaySel ? 'on' : ''}" data-act="gDaySel" data-v="">Tutte (${list.length})</button>${keys.map(k =>
+    `<button class="chip ${S.gDaySel === k ? 'on' : ''}" data-act="gDaySel" data-v="${esc(k)}">${esc(gDayShort(k))} (${cnt[k]})</button>`).join('')}${np ? `<button class="chip ${S.gDaySel === 'pin' ? 'on' : ''}" data-act="gDaySel" data-v="pin">📌 Scelte (${np})</button>` : ''}</div>` : '';
+}
+const gDayOk = g => !S.gDaySel || (S.gDaySel === 'pin' ? !!pinned()[g.id] : gDay(g.t) === S.gDaySel);
 const fmtTime = iso => {
   const d = new Date(iso);
   if (isNaN(d)) return '';
@@ -1382,12 +1411,15 @@ function viewGames() {
     }
   } else if (S.sport !== 'soccer') {
     const sp = S.sport;
-    const games = gamesList(sp).filter(g => matchHit(sp, g)).sort((a, b) => a.t.localeCompare(b.t));
-    if (!games.length) body = `<div class="empty">Nessuna partita ${SPORT_LABEL[sp]} nei prossimi giorni${sp === 'mlb' ? ' (la stagione MLB riparte ad aprile)' : ''}.</div>`;
+    const games0 = gamesList(sp).filter(g => matchHit(sp, g)).sort((a, b) => a.t.localeCompare(b.t));
+    lgChips = gDayChips(games0);
+    const games = games0.filter(gDayOk);
+    if (!games0.length) body = `<div class="empty">Nessuna partita ${SPORT_LABEL[sp]} nei prossimi giorni${sp === 'mlb' ? ' (la stagione MLB riparte ad aprile)' : ''}.</div>`;
+    else if (!games.length) body = '<div class="empty">Nessuna partita per questa scelta.</div>';
     let lastDayG = '';
     for (const g of games) {
-      const dg = new Date(g.t), dayG = isNaN(dg) ? '' : dg.toDateString();
-      if (dayG !== lastDayG) { lastDayG = dayG; body += dayHdr(g.t); }
+      const dayG = gDay(g.t);
+      if (dayG !== lastDayG) { lastDayG = dayG; body += gDayHdr(dayG); }
       body += usRow(sp, g);
     }
   } else {
@@ -1401,18 +1433,18 @@ function viewGames() {
       `<button class="chip ${S.lgFilter === k ? 'on' : ''}" data-act="lgFilter" data-v="${esc(k)}">${lgFlag(k)} ${esc(leagues[k] || k)} (${counts[k]})</button>`).join('')}</div>
       <div class="row" style="gap:8px"><button class="chip ${myLg() ? 'on' : ''}" data-act="lgPanel">⚙ I miei campionati${myLg() ? ' (' + myLg().length + ')' : ''}</button></div>
       ${S.lgPanel ? lgPanel() : ''}`;
-    const ms = all.filter(m => (!S.lgFilter || m.lg === S.lgFilter) && (!S.onlyValue || matchValue(m).best > 0) && matchHit('soccer', m));
+    lgChips = gDayChips(all) + lgChips;
+    const ms = all.filter(m => (!S.lgFilter || m.lg === S.lgFilter) && (!S.onlyValue || matchValue(m).best > 0) && matchHit('soccer', m) && gDayOk(m));
     if (!all.length) body = '<div class="empty">Nessuna partita di calcio nei prossimi giorni per i campionati scelti.</div>';
     else if (!ms.length) body = '<div class="empty">Nessuna partita per questo filtro.</div>';
     // in ordine di orario, divise per giorno; su ogni partita il nome del campionato
     let lastDay = '';
     const lim = S.limit || 40;
     for (const m of ms.slice(0, lim)) {
-      const d = new Date(m.t);
-      const day = isNaN(d) ? '' : d.toDateString();
+      const day = gDay(m.t);
       if (day !== lastDay) {
         lastDay = day;
-        body += dayHdr(m.t);
+        body += gDayHdr(day);
       }
       body += matchRow(m, leagues[m.lg] || m.lg);
     }
@@ -1420,7 +1452,7 @@ function viewGames() {
   }
   return header('Partite', 'Prossimi giorni', null, `<div class="row"><a class="iconbtn" href="#/stato" aria-label="Stato dati e affidabilità"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5h.01"></path></svg></a>${searchBtn()}</div>`) + `<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">${segHtml}${gvSeg}
     <input class="search" type="search" placeholder="Cerca una partita o una squadra" aria-label="Cerca una partita o una squadra" data-act="msearch" value="${esc(S.msearch || '')}">
-    ${S.sport === 'soccer' ? lgChips : ''}
+    ${S.sport !== 'tennis' ? lgChips : ''}
     ${S.sport === 'tennis' ? `<div class="chips"><button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button></div>${lgChips}` : ''}</div></header>
     <main>${staleBanner()}${body}${updatedLine()}</main>`;
 }
@@ -1533,6 +1565,7 @@ function gameRow(o) {
     <div class="gk">${live ? `<b class="lv">${esc(L.ten ? 'LIVE' : (L.clock || 'LIVE'))}</b><span>${L.ten ? esc(L.sc || '') : esc(L.hs) + '–' + esc(L.as)}</span>`
       : `<b>${esc((fmtTime(o.t).match(/\d\d:\d\d$/) || [''])[0])}</b>${o.top ? `<span>${esc(o.top)}</span>` : ''}`}${o.badge ? `<span class="vb">${esc(o.badge)}</span>` : ''}${o.warn ? `<span class="vb vw">⚠ ${esc(o.warn)}</span>` : ''}</div>
     <div class="gt">${o.teams.map((n, i) => `<div class="team">${teamBadge(n, (o.logos || [])[i])}<span class="tn"><span class="nm">${esc(n)}</span>${formDotsR((o.forms || [])[i])}</span></div>`).join('')}</div>
+    ${o.id && !live ? `<button class="pinb ${pinned()[o.id] ? 'on' : ''}" data-act="pinG" data-v="${esc(o.id)}" data-t="${esc(o.t)}" aria-label="Scegli la partita" onclick="event.preventDefault();event.stopPropagation()">📌</button>` : ''}
     <div class="go">${o.cells.map(c => { const val = c.v !== undefined ? c.v : c.q && !c.blk && isValue(c.p, c.q); return `<span class="oc ${val ? 'val' : ''}">${c.lab ? `<i>${c.lab}</i>` : ''}<b>${c.q ? c.q.toFixed(2) : pct(c.p)}${moveArrow(c.q, c.o)}</b><small>${c.q ? pct(c.p) : 'modello'}</small></span>`; }).join('')}</div>
 </a>`;
 }
@@ -2844,6 +2877,7 @@ function viewPlayers(q) {
   if (S.onlyValue) rows = rows.filter(r => r.e.ev !== null && r.e.ev > 0 && r.e.ok);
   if (S.onlyForm) rows = rows.filter(r => isForm(r.p));
   if (S.onlyUp) rows = rows.filter(r => r.p.up);
+  if (S.onlyPin && Object.keys(pinned()).length) rows = rows.filter(r => pinned()[r.p.g]);
   rows.sort((a, b) => {
     if (a.tr && b.tr) return b.e.ev - a.e.ev;
     if (S.sort === 'valore') {
@@ -2868,6 +2902,7 @@ function viewPlayers(q) {
       <button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button>
       <button class="chip ${S.onlyForm ? 'on' : ''}" data-act="onlyForm">🔥 In forma</button>
       <button class="chip ${S.onlyUp ? 'on' : ''}" data-act="onlyUp">📈 In crescita</button>
+      ${Object.keys(pinned()).length ? `<button class="chip ${S.onlyPin ? 'on' : ''}" data-act="onlyPin">📌 Partite scelte (${Object.keys(pinned()).length})</button>` : ''}
       <button class="chip ${S.compact ? 'on' : ''}" data-act="compact">${S.compact ? '☰ Compatta' : '▤ Estesa'}</button>
       <button class="chip" data-act="sort">${S.sort === 'valore' ? 'Ordina: valore' : 'Ordina: proiezione'}</button>
     </div></div></header>
@@ -4303,6 +4338,9 @@ function handle(act, el) {
     case 'chTab': S.chTab = v; break;
     case 'onlyForm': S.onlyForm = !S.onlyForm; S.limit = 0; break;
     case 'onlyUp': S.onlyUp = !S.onlyUp; S.limit = 0; break;
+    case 'gDaySel': S.gDaySel = v; S.limit = 0; break;
+    case 'pinG': { const P = pinned(); if (P[v]) delete P[v]; else P[v] = el.dataset.t || new Date().toISOString(); S.pinG = P; LS.set('pinG', P); S.ver = (S.ver || 0) + 1; break; }
+    case 'onlyPin': S.onlyPin = !S.onlyPin; S.limit = 0; break;
     case 'focus': S.focus = !S.focus; LS.set('focus', S.focus); S.ver = (S.ver || 0) + 1; break;
     case 'myQ': {
       const sp = el.dataset.sp, pl = findPlayer(sp, el.dataset.pid, el.dataset.g); if (!pl) return;

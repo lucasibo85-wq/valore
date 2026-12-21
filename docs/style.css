@@ -530,3 +530,6 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .pk .qsrc{font-style:normal;font-size:9px;color:var(--muted);letter-spacing:.04em}
 .lsf.up{background:none;padding:0 2px}
 .list-row.bksub{padding-left:14px;font-size:13px;color:var(--text2)}
+.grow{position:relative}
+.pinb{position:absolute;left:20px;bottom:3px;width:24px;height:18px;font-size:11px !important;border-radius:8px;border:1px solid var(--line);background:var(--bg2);font-size:13px;line-height:1;opacity:.35;filter:grayscale(1);padding:0}
+.pinb.on{opacity:1;filter:none;border-color:var(--accent)}
