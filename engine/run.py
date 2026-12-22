@@ -631,7 +631,7 @@ def main():
         log("Storico consigli: azzerato, riparte da oggi")
     safe("storico consigli", track.update, app, now, matches, dict(ev_logs), log)
     safe("resoconto settimanale", weekly.run, state, now, log)
-    safe("pagine squadra", team_pages, app, matches, teams)
+    safe("pagine squadra", team_pages, app, matches, teams, soc_logs)
     safe("riepilogo", pregame_snapshots, app, now)
     # linee vere dei bookmaker con la proiezione di quel momento: dopo le partite, il controllo che conta davvero
     arch = safe("archivio linee", linearch.snapshot, app, now)
@@ -695,10 +695,19 @@ def safe(label, fn, *a, **kw):
         return None
 
 
-def team_pages(app, matches, teams):
+def team_pages(app, matches, teams, soc_logs=None):
     """Medie delle squadre delle prossime partite (ultime 10 in casa e 10 in trasferta) e ultime 8 partite:
     servono alla pagina squadra dell'app."""
     out = {}
+    # calcio: tiri, tiri in porta, cartellini e falli di squadra = somma dei tabellini dei giocatori
+    soc_tot = {}
+    for r in soc_logs or []:
+        k = (r["gid"], str(r["team"]))
+        x = soc_tot.setdefault(k, [0, 0, 0, 0])
+        x[0] += int(float(r.get("shots") or 0))
+        x[1] += int(float(r.get("sot") or 0))
+        x[2] += int(float(r.get("yc") or 0)) + int(float(r.get("rc") or 0))
+        x[3] += int(float(r.get("fc") or 0))
     lists = [("soccer", app.get("soccer", {}).get("matches", []))] + [(sp, app.get(sp, {}).get("games", [])) for sp in ("nba", "nfl", "mlb", "eul")]
     for sp, games in lists:
         tids = set()
@@ -732,6 +741,23 @@ def team_pages(app, matches, teams):
                                "o25": sum(1 for m in ms if float(m["hs"]) + float(m["as"]) > 2.5),
                                "gg": sum(1 for m in ms if float(m["hs"]) > 0 and float(m["as"]) > 0)})
                 d[side] = st
+            if sp == "soccer" and soc_tot:
+                # partita per partita (ultime 40: stagione e precedenti): fatti e subiti per il grafico della squadra
+                # [data, avversaria, casa, gol fatti, gol subiti, tiri, in porta, angoli, cartellini, falli,
+                #  tiri subiti, in porta subiti, angoli subiti, cartellini subiti, falli subiti, campionato, id avversaria]
+                gl = []
+                for m in mine[:40]:
+                    home = m["hid"] == t
+                    o = m["aid"] if home else m["hid"]
+                    f_, a_ = soc_tot.get((m["gid"], t)), soc_tot.get((m["gid"], o))
+                    cu, ct = (m.get("hc"), m.get("ac")) if home else (m.get("ac"), m.get("hc"))
+                    ku, kt = (m.get("hk"), m.get("ak")) if home else (m.get("ak"), m.get("hk"))
+                    iv = lambda x: int(float(x)) if x not in (None, "") else None
+                    gl.append([m["date"], tn(o), int(home), iv(m["hs"] if home else m["as"]), iv(m["as"] if home else m["hs"]),
+                               f_[0] if f_ else None, f_[1] if f_ else None, iv(cu), iv(ku) if ku not in (None, "") else (f_[2] if f_ else None), f_[3] if f_ else None,
+                               a_[0] if a_ else None, a_[1] if a_ else None, iv(ct), iv(kt) if kt not in (None, "") else (a_[2] if a_ else None), a_[3] if a_ else None,
+                               m.get("league", ""), o])
+                d["gl"] = gl
             for m in mine[:8]:
                 home = m["hid"] == t
                 d["last"].append([m["date"], tn(m["aid"] if home else m["hid"]), int(home),

@@ -1706,6 +1706,81 @@ function autoMultiCard(picks) {
       <p class="note" style="margin:0">Una giocata per partita (niente esiti collegati), le più probabili tra quelle con valore.</p>`
       : '<p class="note" style="margin:0">Non ci sono abbastanza giocate con valore oggi per arrivare a questa quota.</p>'}</div>`;
 }
+/* ---------- Calcio: statistiche di squadra partita per partita (grafico come per i giocatori) ----------
+ * T.gl = [data, avversaria, casa, gol fatti, gol subiti, tiri, in porta, angoli, cartellini, falli,
+ *         tiri subiti, in porta subiti, angoli subiti, cartellini subiti, falli subiti, campionato, id avversaria] */
+const TM_STATS = [['gf', 'Gol fatti', 3], ['ga', 'Gol subiti', 4], ['tg', 'Gol totali', [3, 4]], ['sh', 'Tiri', 5], ['sot', 'Tiri in porta', 6],
+  ['co', 'Angoli', 7], ['cot', 'Angoli totali', [7, 12]], ['ca', 'Cartellini', 8], ['cat', 'Cartellini totali', [8, 13]], ['fo', 'Falli', 9],
+  ['sha', 'Tiri subiti', 10], ['sota', 'In porta subiti', 11], ['coa', 'Angoli subiti', 12]];
+const tsVal = (r, k) => { const d = TM_STATS.find(x => x[0] === k); if (!d) return null; const ix = d[2]; if (Array.isArray(ix)) { const a = r[ix[0]], b = r[ix[1]]; return a == null || b == null ? null : a + b; } return r[ix]; };
+const socSeason = () => { const d = new Date(); return (d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1) + '-07-01'; };
+/** Prossima partita della squadra (per H2H e per il confronto con l'avversaria) */
+function nextOpp(tid) {
+  const m = gamesList('soccer').slice().sort((a, b) => a.t.localeCompare(b.t)).find(g => String(g.hi) === String(tid) || String(g.ai) === String(tid));
+  if (!m) return null;
+  const home = String(m.hi) === String(tid);
+  return { m, home, oid: String(home ? m.ai : m.hi), on: home ? m.a : m.h };
+}
+function teamStatsCard(tid, T) {
+  const gl = T.gl || [];
+  if (!gl.length) return '';
+  const k = S.tmStat || 'sot', win = S.tmWin || 'l10', ha = S.tmHA || '';
+  const nx = nextOpp(tid);
+  let rows = gl.filter(r => tsVal(r, k) != null);
+  if (ha) rows = rows.filter(r => r[2] === (ha === 'casa' ? 1 : 0));
+  if (win === 'sea') rows = rows.filter(r => r[0] >= socSeason());
+  else if (win === 'h2h') rows = nx ? rows.filter(r => String(r[16]) === nx.oid) : [];
+  else rows = rows.slice(0, win === 'l5' ? 5 : win === 'l20' ? 20 : 10);
+  const vals = rows.map(r => tsVal(r, k));
+  const sorted = vals.slice().sort((a, b) => a - b);
+  const med = sorted.length ? (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2 : 0;
+  const line = S.tmLine != null && S.tmLineK === k ? S.tmLine : Math.floor(med) + 0.5;
+  const lab = (TM_STATS.find(x => x[0] === k) || [])[1];
+  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  const over = vals.filter(v => v > line).length;
+  // grafico: dalla piu' vecchia alla piu' recente
+  const chart = rows.slice(0, 20).slice().reverse();
+  const mx = Math.max(line * 1.3, ...chart.map(r => tsVal(r, k)), 1), H = 150;
+  const bars = chart.length ? `<div class="tbars" style="height:${H + 24}px"><div class="tline" style="bottom:${(line / mx * H + 20).toFixed(0)}px"><span>${line}</span></div>
+    ${chart.map(r => { const v = tsVal(r, k); return `<div class="tcol"><div class="tbar ${v > line ? 'up' : 'dn'}" style="height:${Math.max(14, v / mx * H).toFixed(0)}px"><b>${v}</b></div><i>${r[2] ? 'vs' : '@'} ${esc(shortTeam(r[1]))}</i></div>`; }).join('')}</div>` : '<p class="note">Nessuna partita per questo filtro.</p>';
+  // l'avversaria della prossima partita: quanto concede in questa statistica (media delle sue ultime 10)
+  let oppTxt = '';
+  if (nx) {
+    const OT = ((S.data.teams || {}).soccer || {})[nx.oid];
+    const mirror = { gf: 'ga', ga: 'gf', sh: 'sha', sot: 'sota', co: 'coa', sha: 'sh', sota: 'sot', coa: 'co' }[k];
+    if (OT && OT.gl && mirror) {
+      const ov = OT.gl.slice(0, 10).map(r => tsVal(r, mirror)).filter(v => v != null);
+      if (ov.length >= 4) oppTxt = `<div class="small muted">${esc(nx.on)} ${['ga', 'sha', 'sota', 'coa'].includes(k) ? 'fa' : 'concede'} in media <b style="color:var(--text)">${(ov.reduce((a, b) => a + b, 0) / ov.length).toFixed(1)}</b> (${esc(lab.toLowerCase())}, ultime ${ov.length})</div>`;
+    }
+  }
+  const chip = (act, v, cur, l) => `<button class="chip ${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`;
+  const tbl = rows.slice(0, 12).map(r => `<tr><td>${esc(fmtDate(r[0]))} ${r[2] ? 'vs' : '@'} ${esc(shortTeam(r[1]))}</td><td>${r[3]}-${r[4]}</td><td>${r[5] ?? '—'}</td><td>${r[6] ?? '—'}</td><td>${r[7] ?? '—'}</td><td>${r[8] ?? '—'}</td></tr>`).join('');
+  return `<div class="card" style="gap:10px"><div class="row between"><b>📊 Statistiche partita per partita</b></div>
+    <div class="chips" style="flex-wrap:wrap">${TM_STATS.map(([kk, l]) => chip('tmStat', kk, k, l)).join('')}</div>
+    <div class="chips" style="flex-wrap:wrap">${chip('tmWin', 'l5', win, 'Ultime 5')}${chip('tmWin', 'l10', win, 'Ultime 10')}${chip('tmWin', 'l20', win, 'Ultime 20')}${chip('tmWin', 'sea', win, 'Stagione')}${nx ? chip('tmWin', 'h2h', win, 'H2H vs ' + esc(shortTeam(nx.on))) : ''}</div>
+    <div class="chips">${chip('tmHA', '', ha, 'Tutte')}${chip('tmHA', 'casa', ha, 'In casa')}${chip('tmHA', 'fuori', ha, 'Fuori')}
+      <span class="row" style="gap:6px;margin-left:auto;align-items:center"><button class="chip" data-act="tmLine" data-v="-1">−</button><span class="mono small">linea ${line}</span><button class="chip" data-act="tmLine" data-v="1">+</button></span></div>
+    ${bars}
+    <div class="kv4t"><div><span>Media</span><b>${avg == null ? '—' : avg.toFixed(1)}</b></div><div><span>Over ${line}</span><b>${over}/${vals.length}</b></div>
+      <div><span>Mediana</span><b>${vals.length ? med : '—'}</b></div><div><span>Partite</span><b>${vals.length}</b></div></div>
+    ${oppTxt}
+    ${tbl ? `<table class="ttab"><tr><th>Partita</th><th>Ris.</th><th>Tiri</th><th>Porta</th><th>Ang.</th><th>Cart.</th></tr>${tbl}</table>` : ''}
+    <p class="note" style="margin:0">Tiri, tiri in porta, cartellini e falli sono la somma dei tabellini dei giocatori; angoli e cartellini quando ci sono dal referto della partita. La linea parte dalla mediana delle partite scelte: cambiala con − e +.</p></div>`;
+}
+/** Pagina partita (calcio): medie delle ultime 10 delle due squadre a confronto; tocca per il grafico della squadra */
+function teamCmp(m) {
+  const TS = (S.data.teams || {}).soccer || {};
+  const A = TS[String(m.hi)], B = TS[String(m.ai)];
+  if (!A || !B || !(A.gl || []).length || !(B.gl || []).length) return '';
+  const av = (T, k) => { const v = T.gl.slice(0, 10).map(r => tsVal(r, k)).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const f = x => x == null ? '—' : x.toFixed(1);
+  const ks = [['gf', 'Gol fatti'], ['ga', 'Gol subiti'], ['sh', 'Tiri'], ['sot', 'Tiri in porta'], ['co', 'Angoli'], ['ca', 'Cartellini'], ['fo', 'Falli']];
+  return `<div class="card" style="gap:4px"><div class="row between"><b>📊 Statistiche squadre</b><span class="small muted">media ultime 10</span></div>
+    <table class="ttab"><tr><th></th><th>${esc(shortTeam(m.h))}</th><th>${esc(shortTeam(m.a))}</th><th>Totale</th></tr>
+    ${ks.map(([k, l]) => { const a = av(A, k), b = av(B, k); return `<tr><td>${l}</td><td><b>${f(a)}</b></td><td><b>${f(b)}</b></td><td class="muted">${a != null && b != null && !['ga'].includes(k) ? (a + b).toFixed(1) : ''}</td></tr>`; }).join('')}</table>
+    <div class="row" style="gap:8px;margin-top:6px"><a class="btn ghost small" style="flex:1" href="#/squadra/soccer/${esc(m.hi)}">Grafici ${esc(shortTeam(m.h))} ›</a><a class="btn ghost small" style="flex:1" href="#/squadra/soccer/${esc(m.ai)}">Grafici ${esc(shortTeam(m.a))} ›</a></div></div>`;
+}
+const shortTeam = n => { const w = String(n || '').replace(/^(FC|AC|AS|SS|SSC|US|ACF|Real|Atletico|Club)\s+/i, ''); return w.length > 11 ? w.slice(0, 10) + '.' : w; };
 /** Pagina squadra: medie in casa e in trasferta (ultime 10) e ultime partite */
 function viewTeam(sport, tid) {
   const T = ((S.data.teams || {})[sport] || {})[tid];
@@ -1722,6 +1797,7 @@ function viewTeam(sport, tid) {
     <span class="row" style="gap:8px"><b class="mono">${gf}–${ga}</b><span class="fdots"><i class="${r}"></i></span></span></div>`; }).join('');
   return header(T.n, SPORT_LABEL[sport] || '', 'javascript:history.back()', '', 'slim') + `</header><main>
     <div class="card mhero" style="grid-template-columns:1fr"><div class="mh-t"><span class="mh-logo">${teamBadge(T.n, lg)}</span><b style="font-size:17px">${esc(T.n)}</b></div></div>
+    ${soc ? teamStatsCard(tid, T) : ''}
     ${blk('🏠 In casa', T.home)}${blk('✈️ In trasferta', T.away)}
     ${last ? `<div class="card" style="gap:0"><div class="kicker" style="padding-bottom:4px">Ultime partite</div>${last}</div>` : ''}${updatedLine()}</main>`;
 }
@@ -1915,7 +1991,7 @@ function viewMatch(id) {
       <div class="kv"><span>Angoli attesi</span><span class="model">${m.mk_c ? m.mk_c.toFixed(1) : '—'}</span></div>
       <div class="kv"><span>Cartellini attesi</span><span class="model">${m.mk_k ? m.mk_k.toFixed(1) : '—'}</span></div></div>`;
   return header(`${lgFlag(m.lg)} ${lg}`, fmtTime(m.t), '#/partite', '', 'slim') + `</header><main>
-    ${matchHero('soccer', m)}${liveCard('soccer', m)}<div class="card" style="gap:10px">${xlNote(m)}${info}
+    ${matchHero('soccer', m)}${liveCard('soccer', m)}${teamCmp(m)}<div class="card" style="gap:10px">${xlNote(m)}${info}
       <p class="note">Scrivi la quota del tuo bookmaker accanto al mercato: l'app calcola il valore (EV).${m.odds && m.odds[3] ? ' Quote 1X2 automatiche: ' + esc(m.odds[3]) + '.' : ''}</p></div>
     ${list}
     ${h2hCard('soccer', m)}
@@ -4425,6 +4501,10 @@ function handle(act, el) {
     case 'chTab': S.chTab = v; break;
     case 'onlyForm': S.onlyForm = !S.onlyForm; S.limit = 0; break;
     case 'onlyUp': S.onlyUp = !S.onlyUp; S.limit = 0; break;
+    case 'tmStat': S.tmStat = v; S.tmLine = null; break;
+    case 'tmWin': S.tmWin = v; break;
+    case 'tmHA': S.tmHA = v; break;
+    case 'tmLine': { const cur = document.querySelector('[data-act=tmLine] + .mono'); const L = cur ? parseFloat(cur.textContent.replace('linea ', '')) : 0.5; S.tmLine = Math.max(0.5, L + Number(v)); S.tmLineK = S.tmStat || 'sot'; break; }
     case 'gDaySel': S.gDaySel = v; S.limit = 0; break;
     case 'gameAll': { S.game = ''; S.pinG = {}; LS.set('pinG', {}); S.limit = 0; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); S.ver = (S.ver || 0) + 1; break; }
     case 'pinG': { if (S.game) { S.game = ''; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); } const P = pinned(); if (P[v]) delete P[v]; else P[v] = el.dataset.t || new Date().toISOString(); S.pinG = P; LS.set('pinG', P); S.ver = (S.ver || 0) + 1; break; }
