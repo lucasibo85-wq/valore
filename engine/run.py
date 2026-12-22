@@ -1966,7 +1966,7 @@ def build_results(nba_logs, soc_logs, matches, today, us_logs=None, t_matches=No
             sc = [m["hs"], m["as"]]
             if m["sport"] == "soccer":
                 sc += [m.get(k) if m.get(k) not in (None, "") else None for k in ("hs1", "as1", "hc", "ac", "hk", "ak")]
-            out[m["sport"]].setdefault(m["gid"], {"s": sc, "p": {}})
+            out[m["sport"]].setdefault(m["gid"], {"s": sc, "p": {}, "d": m["date"][:10]})
     for sp_, lg_ in (("nba", nba_logs), ("eul", eul_logs or [])):
         for r in lg_:
             if r["date"] >= since and r["gid"] in out.get(sp_, {}):
@@ -1982,10 +1982,17 @@ def build_results(nba_logs, soc_logs, matches, today, us_logs=None, t_matches=No
     for m in t_matches or []:
         if m["date"][:10] >= since and m.get("winner"):
             out["tennis"][m["gid"]] = {"w": m["winner"], "s": [m.get("sets1"), m.get("sets2")], "p": {}}
+    # nomi dei giocatori nei risultati: il Bankroll li usa per chiudere da solo le giocate scritte a mano
+    names = {}
+    for sp_, lg_ in [("nba", nba_logs), ("eul", eul_logs or []), ("soccer", soc_logs)] + list(us_logs.items()):
+        for r in lg_:
+            if r["date"] >= since and r["gid"] in out.get(sp_, {}):
+                names.setdefault(sp_, {})[r["pid"]] = r.get("name", "")
     # "b": 1 se il tabellino e' disponibile (giocatore assente = scommessa annullata)
     for sport in out:
         for g in out[sport].values():
             g["b"] = 1 if g.get("p") else 0
+    out["names"] = names
     return out
 
 

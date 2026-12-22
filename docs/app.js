@@ -468,6 +468,7 @@ async function load() {
     prepUnrel(a);
     lsSync();
     settleBets();
+    try { bkSettle(); } catch (e) { /* il Bankroll resta da chiudere a mano */ }
     pruneFavs();
     startLive();
     liveInjuries();
@@ -4236,6 +4237,70 @@ S.bk = LS.get('bk2', []);
 S.bkNew = S.bkNew || { t: 'singola' };
 const bkSave = () => LS.set('bk2', S.bk);
 const BK_RES = [['vinta', 'Vinta'], ['persa', 'Persa'], ['rimborso', 'Rimborso']];
+/* ---------- Bankroll: chiusura automatica con i risultati veri ----------
+ * Le giocate registrate con «L'ho giocata» hanno gia' giocatore, partita, mercato e linea. Per quelle scritte a mano si
+ * prova a riconoscerle dal testo: nome (o cognome, se unico tra chi gioca in quei giorni), Over/Under, linea e mercato,
+ * anche piu' gambe in una multipla (separate da virgola, punto e virgola, «/» o a capo). Se manca qualcosa resta a mano. */
+const BK_MKW = [[/\b(p\s*\+\s*r\s*\+\s*a|pra|punti\s*\+?\s*rimbalzi\s*\+?\s*assist)\b/, 'pra'], [/\b(p\s*\+\s*r|pr)\b/, 'pr'], [/\b(p\s*\+\s*a|pa)\b/, 'pa'], [/\b(r\s*\+\s*a|ra)\b/, 'ra'],
+  [/\b(triple|3pt|tiri da 3|fg3m|threes)\b/, 'fg3m'], [/\b(rimbalz\w*|reb\w*)\b/, 'reb'], [/\b(assist\w*|ast)\b/, 'ast'],
+  [/\b(stoppat\w*|blk|blocks?)\b/, 'blk'], [/\b(rubat\w*|stl|steals?)\b/, 'stl'], [/\b(punti|pts|points?|pt)\b/, 'pts'],
+  [/\b(tiri in porta|sot)\b/, 'sot'], [/\b(tiri|shots?)\b/, 'shots']];
+function bkLegs(b) {
+  if (b.lg) return b.lg;
+  const txt = normTxt(b.n || '');
+  const parts = txt.split(/\s*(?:[,;/\n|]| e (?=[a-z]))\s*/).filter(x => x.trim());
+  const d0 = new Date((b.d || todayStr()) + 'T12:00:00'), lo = new Date(d0.getTime() - 36 * 3600000).toISOString().slice(0, 10), hi = new Date(d0.getTime() + 60 * 3600000).toISOString().slice(0, 10);
+  // giocatori candidati: partite in arrivo (dati dell'app) e partite gia' giocate nei giorni della giocata (risultati)
+  const cand = [];
+  for (const sp of PROP_SPORTS) {
+    for (const p of players(sp)) { const g = gamesList(sp).find(x => x.id === p.g); if (g && g.t.slice(0, 10) >= lo && g.t.slice(0, 10) <= hi) cand.push({ sp, pid: String(p.id), g: p.g, n: normTxt(p.n), d: g.t.slice(0, 10) }); }
+    const R = (S.results || {})[sp] || {}, N = ((S.results || {}).names || {})[sp] || {};
+    for (const [gid, r] of Object.entries(R)) {
+      if (!r.d || r.d < lo || r.d > hi) continue;
+      for (const pid of Object.keys(r.p || {})) if (N[pid]) cand.push({ sp, pid: String(pid), g: gid, n: normTxt(N[pid]), d: r.d });
+    }
+  }
+  const legs = [];
+  for (const part of parts) {
+    const sm = part.match(/\b(over|under|o|u|piu di|meno di)\s*(\d+(?:[.,]\d+)?)/);
+    if (!sm) return null;
+    const side = /^(over|o|piu)/.test(sm[1]) ? 'over' : 'under', line = parseFloat(sm[2].replace(',', '.'));
+    const rest = part.replace(sm[0], ' ');
+    const mk = (BK_MKW.find(([re]) => re.test(rest)) || [])[1];
+    // nome completo, altrimenti cognome unico
+    const words = ' ' + rest.replace(/[^a-z0-9' -]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    let hit = cand.filter(c => c.n && words.includes(' ' + c.n + ' '));
+    if (!hit.length) hit = cand.filter(c => { const last = c.n.split(' ').filter(w => !/^(jr|sr|ii|iii|iv)$/.test(w)).pop(); return last && last.length >= 4 && words.includes(' ' + last + ' '); });
+    // un solo giocatore; se ha piu' partite in quei giorni, quella piu' vicina alla data della giocata
+    const who = [...new Set(hit.map(c => c.sp + '|' + c.pid))];
+    if (who.length !== 1 || !mk || !isFinite(line)) return null;
+    const dist = c => Math.abs(new Date(c.d + 'T12:00:00') - d0) + (c.d < (b.d || '') ? 1 : 0);
+    const c = hit.slice().sort((x, y) => dist(x) - dist(y))[0];
+    if (!(MARKETS[c.sp] || []).some(x => x[0] === mk)) return null;
+    legs.push({ sport: c.sp, g: c.g, pid: c.pid, m: mk, side, line });
+  }
+  if (!legs.length || (b.t !== 'multipla' && legs.length > 1)) return null;
+  return legs;
+}
+/** Chiude da sola le giocate aperte quando i risultati sono arrivati. Ritorna quante ne ha chiuse. */
+function bkSettle() {
+  if (!S.results || !S.bk) return 0;
+  let n = 0;
+  for (const b of S.bk) {
+    if (b.r && b.r !== 'aperta') continue;
+    const legs = bkLegs(b);
+    if (!legs) continue;
+    b.lg = legs;
+    const out = legs.map(l => { const L = Object.assign({}, l); const o = legOutcome(L); return [o, L.actual]; });
+    if (out.some(([o]) => o === 'lost')) b.r = 'persa';
+    else if (out.every(([o]) => o && o !== 'pending')) b.r = out.every(([o]) => o === 'void') ? 'rimborso' : 'vinta';
+    else continue;
+    b.auto = out.map(([o, v]) => (v != null ? v : o === 'void' ? 'annullata' : '?')).join(' · ');
+    n++;
+  }
+  bkSave();
+  return n;
+}
 const BK_SP = [['nba', 'NBA'], ['eul', 'Eurolega'], ['nfl', 'NFL'], ['soccer', 'Calcio'], ['altro', 'Altro']];
 const BK_MK = { nba: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'tm'], eul: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'tm'],
   nfl: ['pass_yds', 'rush_yds', 'rec_yds', 'rec', 'td', 'tm'], soccer: ['sot', 'shots', 'g', 'card', 'tm'], altro: ['tm'] };
@@ -4253,7 +4318,7 @@ function viewBank() {
   const tot = staked.reduce((a, b) => a + b.s, 0);
   const N = S.bkNew;
   const form = `<div class="card" style="gap:10px"><h2>Nuova giocata</h2>
-      <div class="field"><label for="bk-name">Evento</label><input id="bk-name" data-act="bkField" data-k="n" placeholder="es. Lakers-Pelicans · Thybulle over 6.5" value="${esc(N.n || '')}"></div>
+      <div class="field"><label for="bk-name">Evento</label><input id="bk-name" data-act="bkField" data-k="n" placeholder="es. Ighodaro over 11.5 P+R+A" value="${esc(N.n || '')}"><span class="tiny muted">Scritta così (giocatore, over/under, linea, mercato) si chiude da sola con il risultato. Multipla: gambe separate da virgola.</span></div>
       <div class="chips"><span class="small muted" style="align-self:center">Sito</span>${S.books.map(b => `<button class="chip ${S.bookLast === b ? 'on' : ''}" data-act="bookLast" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div>
       <div class="seg" style="display:grid;grid-template-columns:1fr 1fr">${[['singola', 'Singola'], ['multipla', 'Multipla']].map(([k, l]) => `<button class="${N.t === k ? 'on' : ''}" data-act="bkType" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="chips" style="flex-wrap:wrap"><span class="small muted" style="align-self:center">Sport</span>${BK_SP.map(([k, l]) => `<button class="chip ${N.sp === k ? 'on' : ''}" data-act="bkSp" data-v="${k}">${l}</button>`).join('')}</div>
@@ -4292,7 +4357,7 @@ function viewBank() {
   const list = B.slice().reverse().map(b => `<div class="card bkrow" style="gap:8px">
       <div class="row between" style="align-items:flex-start;gap:8px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
         <span class="b" style="font-size:15px">${esc(b.n)}</span>
-        <span class="tiny muted">${esc(fmtDay(b.d))} · ${b.t === 'multipla' ? 'Multipla' : 'Singola'}${b.sp ? ' · ' + esc(bkSpL(b.sp)) + (b.mk ? ' ' + esc(bkMkL(b.sp, b.mk)).toLowerCase() : '') : ''}${b.bk ? ' · ' + esc(b.bk) : ''} · quota <b class="mono" style="color:var(--text)">${Number(b.q).toFixed(2)}</b>${b.med ? ` <small>(media ${Number(b.med).toFixed(2)})</small>` : ''}${b.s ? ` · ${eur(b.s)}` : ''}${b.t === 'multipla' && b.q > 1 ? ` · esce circa 1 volta su ${Math.max(2, Math.round(b.q * 1.1))}` : ''}</span></div>
+        <span class="tiny muted">${b.auto && b.r !== 'aperta' ? `<b style="color:var(--text2)">✓ chiusa da sola · fatti ${esc(b.auto)}</b><br>` : b.r === 'aperta' ? (bkLegs(b) ? '🔗 si chiude da sola quando arriva il risultato<br>' : '✍️ da chiudere a mano (non ho riconosciuto giocatore, linea o mercato)<br>') : ''}${esc(fmtDay(b.d))} · ${b.t === 'multipla' ? 'Multipla' : 'Singola'}${b.sp ? ' · ' + esc(bkSpL(b.sp)) + (b.mk ? ' ' + esc(bkMkL(b.sp, b.mk)).toLowerCase() : '') : ''}${b.bk ? ' · ' + esc(b.bk) : ''} · quota <b class="mono" style="color:var(--text)">${Number(b.q).toFixed(2)}</b>${b.med ? ` <small>(media ${Number(b.med).toFixed(2)})</small>` : ''}${b.s ? ` · ${eur(b.s)}` : ''}${b.t === 'multipla' && b.q > 1 ? ` · esce circa 1 volta su ${Math.max(2, Math.round(b.q * 1.1))}` : ''}</span></div>
         <button class="iconbtn" style="width:32px;height:32px;flex-shrink:0" data-act="bkDel" data-v="${esc(b.id)}" aria-label="Elimina ${esc(b.n)}">✕</button></div>
       <div class="seg" style="display:grid;grid-template-columns:repeat(3,1fr)">${BK_RES.map(([k, l]) => `<button class="${b.r === k ? 'on bk-' + k : ''}" data-act="bkRes" data-id="${esc(b.id)}" data-v="${k}">${l}</button>`).join('')}</div></div>`).join('');
   return header('Bankroll', 'Le tue giocate') + `</header><main>${form}${sum}${scard}${qcard}${list || '<div class="empty">Nessuna giocata registrata.</div>'}
@@ -4368,7 +4433,8 @@ function handle(act, el) {
       const fs = e.fair != null ? (side === 'under' ? 1 - e.fair : e.fair) : null;
       S.bk.push({ id: Date.now().toString(36), d: todayStr(), n: `${c.p.n} ${sideTxt(c.m, side, e.line)} ${mkLabel(c.sport, c.m).toLowerCase()}`, t: 'singola', q: +q,
         s: null, r: 'aperta', sp: c.sport, mk: c.m, bk: e.mine ? (S.manual[oddsKey(c.sport, c.p, c.m)] || {}).book || (e.src === 'bet365' ? 'bet365' : '') : '',
-        med: side === 'under' ? e.medU || null : e.med || null, p: calP(c.sport, pm, fs) ?? pm });
+        med: side === 'under' ? e.medU || null : e.med || null, p: calP(c.sport, pm, fs) ?? pm,
+        lg: [{ sport: c.sport, g: c.p.g, pid: String(c.p.id), m: c.m, side, line: e.line }] });
       bkSave(); toast('Aggiunta al Bankroll'); return;
     }
     case 'book': { S.books = S.books.includes(v) ? S.books.filter(b => b !== v) : S.books.concat([v]); LS.set('books', S.books); S.ver = (S.ver || 0) + 1; break; }
