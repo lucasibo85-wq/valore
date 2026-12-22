@@ -4234,6 +4234,8 @@ function viewRoi() { return viewBankroll(); }
 /** Registro delle giocate fatte: nome evento, singola o multipla, quota totale, puntata (facoltativa) e esito.
     Resta salvato su questo telefono (memoria del browser); «Esporta» ne fa una copia. */
 S.bk = LS.get('bk2', []);
+S.bkUnit = LS.get('bkUnit', null);
+S.bkUDef = LS.get('bkUDef', 1);
 S.bkNew = S.bkNew || { t: 'singola' };
 const bkSave = () => LS.set('bk2', S.bk);
 const BK_RES = [['vinta', 'Vinta'], ['persa', 'Persa'], ['rimborso', 'Rimborso']];
@@ -4307,31 +4309,41 @@ const BK_MK = { nba: ['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra', 'tm'
 const bkSpL = sp => (BK_SP.find(x => x[0] === sp) || [sp, SPORT_LABEL[sp] || sp])[1];
 const bkMkL = (sp, m) => m === 'tm' ? 'Squadra / risultato' : m === 'mix' ? 'Mista' : m ? (() => { try { return mkLabel(sp === 'altro' ? 'nba' : sp, m) || m; } catch (e) { return m; } })() : '';
 /** Profitto a 1 unita' per giocata: vinta = quota - 1, persa = -1, rimborso = 0 */
-const bkU = b => b.r === 'vinta' ? Number(b.q) - 1 : b.r === 'persa' ? -1 : 0;
+/** Unita' della giocata: quelle scelte; altrimenti dalla puntata in euro (se c'e' il valore dell'unita'); altrimenti 1 */
+const bkUnits = b => b.u != null && +b.u > 0 ? +b.u : (b.s > 0 && S.bkUnit > 0 ? b.s / S.bkUnit : 1);
+/** Profitto in unita', pesato sulle unita' giocate: vinta = unita' x (quota - 1), persa = -unita', rimborso = 0 */
+const bkU = b => (b.r === 'vinta' ? Number(b.q) - 1 : b.r === 'persa' ? -1 : 0) * bkUnits(b);
+const fmtU = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(Math.abs(x) < 10 ? 2 : 1) + ' u';
+const fmtUE = x => fmtU(x) + (S.bkUnit > 0 ? ` <small class="muted">(${x >= 0 ? '+' : '−'}${eur(Math.abs(x) * S.bkUnit)})</small>` : '');
+const BK_UQ = [0.1, 0.25, 0.5, 1, 2];
 function viewBank() {
   const B = S.bk;
   const closed = B.filter(b => b.r && b.r !== 'aperta');
   const won = closed.filter(b => b.r === 'vinta'), lost = closed.filter(b => b.r === 'persa');
   const decided = won.length + lost.length;
-  const staked = closed.filter(b => b.s > 0 && b.r !== 'rimborso');
-  const profit = staked.reduce((a, b) => a + (b.r === 'vinta' ? b.s * (b.q - 1) : -b.s), 0);
-  const tot = staked.reduce((a, b) => a + b.s, 0);
+  const staked = closed.filter(b => b.r !== 'rimborso');
+  const profit = staked.reduce((a, b) => a + bkU(b), 0);
+  const tot = staked.reduce((a, b) => a + bkUnits(b), 0);
   const N = S.bkNew;
+  const nU = N.u != null ? +N.u : (S.bkUDef || 1);
   const form = `<div class="card" style="gap:10px"><h2>Nuova giocata</h2>
       <div class="field"><label for="bk-name">Evento</label><input id="bk-name" data-act="bkField" data-k="n" placeholder="es. Ighodaro over 11.5 P+R+A" value="${esc(N.n || '')}"><span class="tiny muted">Scritta così (giocatore, over/under, linea, mercato) si chiude da sola con il risultato. Multipla: gambe separate da virgola.</span></div>
       <div class="chips"><span class="small muted" style="align-self:center">Sito</span>${S.books.map(b => `<button class="chip ${S.bookLast === b ? 'on' : ''}" data-act="bookLast" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div>
       <div class="seg" style="display:grid;grid-template-columns:1fr 1fr">${[['singola', 'Singola'], ['multipla', 'Multipla']].map(([k, l]) => `<button class="${N.t === k ? 'on' : ''}" data-act="bkType" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="chips" style="flex-wrap:wrap"><span class="small muted" style="align-self:center">Sport</span>${BK_SP.map(([k, l]) => `<button class="chip ${N.sp === k ? 'on' : ''}" data-act="bkSp" data-v="${k}">${l}</button>`).join('')}</div>
       ${N.sp ? `<div class="chips" style="flex-wrap:wrap"><span class="small muted" style="align-self:center">Mercato</span>${(N.t === 'multipla' ? ['mix'] : []).concat(BK_MK[N.sp] || ['tm']).map(k => `<button class="chip ${N.mk === k ? 'on' : ''}" data-act="bkMk" data-v="${k}">${esc(bkMkL(N.sp, k))}</button>`).join('')}</div>` : ''}
+      <div class="chips" style="flex-wrap:wrap"><span class="small muted" style="align-self:center">Unità</span>${BK_UQ.map(u => `<button class="chip ${Math.abs(nU - u) < 1e-9 ? 'on' : ''}" data-act="bkUq" data-v="${u}">${u}</button>`).join('')}
+        <input class="myq" inputmode="decimal" placeholder="altro" aria-label="Unità" data-act="bkUin" value="${BK_UQ.includes(nU) ? '' : nU}"></div>
       <div class="grid2"><div class="field"><label for="bk-q">Quota totale</label><input id="bk-q" inputmode="decimal" data-act="bkField" data-k="q" placeholder="es. 1.95" value="${N.q || ''}"></div>
-        <div class="field"><label for="bk-s">Puntata € <small class="muted">(facoltativa)</small></label><input id="bk-s" inputmode="decimal" data-act="bkField" data-k="s" placeholder="—" value="${N.s || ''}"></div></div>
+        <div class="field"><label for="bk-s">Puntata €</label><input id="bk-s" inputmode="decimal" data-act="bkEur" placeholder="${S.bkUnit > 0 ? (nU * S.bkUnit).toFixed(2).replace(/\.00$/, '') : '—'}" value="${N.s || ''}"><span class="tiny muted">${S.bkUnit > 0 ? `${nU} u = ${eur(nU * S.bkUnit)}` : 'scrivi il valore dell\'unità qui sotto'}</span></div></div>
       <button class="btn" data-act="bkAdd">Aggiungi</button></div>`;
   const sum = B.length ? `<div class="card"><div class="grid3">
       <div class="kv"><span>Giocate</span><span>${B.length}${B.length - closed.length ? ` <small class="muted" style="font-size:12px">(${B.length - closed.length} in corso)</small>` : ''}</span></div>
       <div class="kv"><span>Vinte</span><span style="color:var(--good)">${won.length}<small class="muted" style="font-size:12px"> / ${decided}</small></span></div>
       <div class="kv"><span>% vinte</span><span>${decided ? Math.round(won.length / decided * 100) + '%' : '—'}</span></div></div>
-      ${tot ? `<div class="grid2"><div class="kv"><span>Profitto</span><span style="color:${profit >= 0 ? 'var(--good)' : 'var(--bad2)'}">${profit >= 0 ? '+' : '−'}${eur(Math.abs(profit))}</span></div>
-        <div class="kv"><span>Rendimento</span><span>${(profit >= 0 ? '+' : '') + Math.round(profit / tot * 100)}%</span></div></div>` : ''}</div>` : '';
+      ${tot ? `<div class="grid2"><div class="kv"><span>Profitto</span><span style="color:${profit >= 0 ? 'var(--good)' : 'var(--bad2)'}">${fmtUE(profit)}</span></div>
+        <div class="kv"><span>Rendimento</span><span>${(profit >= 0 ? '+' : '') + Math.round(profit / tot * 100)}% <small class="muted">su ${tot.toFixed(2).replace(/\.?0+$/, '')} u</small></span></div></div>` : ''}
+      <div class="row" style="gap:8px;align-items:center"><span class="small muted">Valore di 1 unità</span><input class="myq" style="width:80px" inputmode="decimal" placeholder="es. 100" aria-label="Valore di 1 unità in euro" data-act="bkUnit" value="${S.bkUnit || ''}"><span class="small muted">€</span></div></div>` : '';
   const wm = B.filter(b => b.med > 1 && b.q > 1);
   const vsMed = wm.length ? wm.reduce((a, b) => a + (b.q / b.med - 1), 0) / wm.length : null;
   const byBook = {};
@@ -4348,17 +4360,19 @@ function viewBank() {
     if (b.mk) (grp[k1].sub[k2] = grp[k1].sub[k2] || []).push(b);
   }
   const uRow = (lab, rows, cls) => { const u = rows.reduce((a, b) => a + bkU(b), 0), w = rows.filter(b => b.r === 'vinta').length, l = rows.filter(b => b.r === 'persa').length;
-    return `<div class="list-row ${cls || ''}"><span>${esc(lab)} <small class="muted">${w}-${l}</small></span><span class="mono ${cls ? '' : 'b'}" style="color:${u >= 0 ? 'var(--good)' : 'var(--bad2)'}">${u >= 0 ? '+' : '−'}${Math.abs(u).toFixed(1)} u</span></div>`; };
+    return `<div class="list-row ${cls || ''}"><span>${esc(lab)} <small class="muted">${w}-${l}</small></span><span class="mono ${cls ? '' : 'b'}" style="color:${u >= 0 ? 'var(--good)' : 'var(--bad2)'}">${fmtUE(u)}</span></div>`; };
   const nNo = closed.filter(b => !b.sp).length;
   const scard = Object.keys(grp).length ? `<div class="card" style="gap:4px"><h2>Per sport e mercato</h2>
       ${Object.entries(grp).sort((a, b) => b[1].rows.length - a[1].rows.length).map(([k1, g]) => uRow(k1, g.rows) +
         Object.entries(g.sub).sort((a, b) => b[1].length - a[1].length).map(([k2, r]) => uRow('   ' + k2.split(' · ').slice(1).join(' · '), r, 'bksub')).join('')).join('')}
-      <p class="note" style="margin:0">Solo giocate chiuse, conti a 1 unità per giocata (vinta = quota − 1, persa = −1).${nNo ? ` ${nNo} giocate senza sport non sono contate.` : ''}</p></div>` : '';
+      <p class="note" style="margin:0">Solo giocate chiuse, conti sulle unità giocate (vinta = unità × (quota − 1), persa = − unità).${nNo ? ` ${nNo} giocate senza sport non sono contate.` : ''}</p></div>` : '';
   const list = B.slice().reverse().map(b => `<div class="card bkrow" style="gap:8px">
       <div class="row between" style="align-items:flex-start;gap:8px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0">
         <span class="b" style="font-size:15px">${esc(b.n)}</span>
-        <span class="tiny muted">${b.auto && b.r !== 'aperta' ? `<b style="color:var(--text2)">✓ chiusa da sola · fatti ${esc(b.auto)}</b><br>` : b.r === 'aperta' ? (bkLegs(b) ? '🔗 si chiude da sola quando arriva il risultato<br>' : '✍️ da chiudere a mano (non ho riconosciuto giocatore, linea o mercato)<br>') : ''}${esc(fmtDay(b.d))} · ${b.t === 'multipla' ? 'Multipla' : 'Singola'}${b.sp ? ' · ' + esc(bkSpL(b.sp)) + (b.mk ? ' ' + esc(bkMkL(b.sp, b.mk)).toLowerCase() : '') : ''}${b.bk ? ' · ' + esc(b.bk) : ''} · quota <b class="mono" style="color:var(--text)">${Number(b.q).toFixed(2)}</b>${b.med ? ` <small>(media ${Number(b.med).toFixed(2)})</small>` : ''}${b.s ? ` · ${eur(b.s)}` : ''}${b.t === 'multipla' && b.q > 1 ? ` · esce circa 1 volta su ${Math.max(2, Math.round(b.q * 1.1))}` : ''}</span></div>
+        <span class="tiny muted">${b.auto && b.r !== 'aperta' ? `<b style="color:var(--text2)">✓ chiusa da sola · fatti ${esc(b.auto)}</b><br>` : b.r === 'aperta' ? (bkLegs(b) ? '🔗 si chiude da sola quando arriva il risultato<br>' : '✍️ da chiudere a mano (non ho riconosciuto giocatore, linea o mercato)<br>') : ''}${esc(fmtDay(b.d))} · ${b.t === 'multipla' ? 'Multipla' : 'Singola'}${b.sp ? ' · ' + esc(bkSpL(b.sp)) + (b.mk ? ' ' + esc(bkMkL(b.sp, b.mk)).toLowerCase() : '') : ''}${b.bk ? ' · ' + esc(b.bk) : ''} · quota <b class="mono" style="color:var(--text)">${Number(b.q).toFixed(2)}</b>${b.med ? ` <small>(media ${Number(b.med).toFixed(2)})</small>` : ''}${b.t === 'multipla' && b.q > 1 ? ` · esce circa 1 volta su ${Math.max(2, Math.round(b.q * 1.1))}` : ''}</span></div>
         <button class="iconbtn" style="width:32px;height:32px;flex-shrink:0" data-act="bkDel" data-v="${esc(b.id)}" aria-label="Elimina ${esc(b.n)}">✕</button></div>
+      <div class="row" style="gap:8px;align-items:center"><span class="small muted">Unità</span><input class="myq" style="width:64px" inputmode="decimal" aria-label="Unità giocate" data-act="bkUedit" data-id="${esc(b.id)}" value="${+bkUnits(b).toFixed(3)}">
+        <span class="small muted">${S.bkUnit > 0 ? eur(bkUnits(b) * S.bkUnit) : ''}</span>${b.r !== 'aperta' && b.r ? `<span class="small mono" style="margin-left:auto;color:${bkU(b) >= 0 ? 'var(--good)' : 'var(--bad2)'}">${fmtUE(bkU(b))}</span>` : ''}</div>
       <div class="seg" style="display:grid;grid-template-columns:repeat(3,1fr)">${BK_RES.map(([k, l]) => `<button class="${b.r === k ? 'on bk-' + k : ''}" data-act="bkRes" data-id="${esc(b.id)}" data-v="${k}">${l}</button>`).join('')}</div></div>`).join('');
   return header('Bankroll', 'Le tue giocate') + `</header><main>${form}${sum}${scard}${qcard}${list || '<div class="empty">Nessuna giocata registrata.</div>'}
     <a class="btn ghost small" href="#/stato">I miei bookmaker (impostazioni)</a>
@@ -4434,7 +4448,7 @@ function handle(act, el) {
       S.bk.push({ id: Date.now().toString(36), d: todayStr(), n: `${c.p.n} ${sideTxt(c.m, side, e.line)} ${mkLabel(c.sport, c.m).toLowerCase()}`, t: 'singola', q: +q,
         s: null, r: 'aperta', sp: c.sport, mk: c.m, bk: e.mine ? (S.manual[oddsKey(c.sport, c.p, c.m)] || {}).book || (e.src === 'bet365' ? 'bet365' : '') : '',
         med: side === 'under' ? e.medU || null : e.med || null, p: calP(c.sport, pm, fs) ?? pm,
-        lg: [{ sport: c.sport, g: c.p.g, pid: String(c.p.id), m: c.m, side, line: e.line }] });
+        lg: [{ sport: c.sport, g: c.p.g, pid: String(c.p.id), m: c.m, side, line: e.line }], u: S.bkUDef || 1 });
       bkSave(); toast('Aggiunta al Bankroll'); return;
     }
     case 'book': { S.books = S.books.includes(v) ? S.books.filter(b => b !== v) : S.books.concat([v]); LS.set('books', S.books); S.ver = (S.ver || 0) + 1; break; }
@@ -4461,9 +4475,16 @@ function handle(act, el) {
       const n = String(S.bkNew.n || '').trim(), q = num(S.bkNew.q), st = num(S.bkNew.s);
       if (!n) { toast('Scrivi il nome dell\'evento'); return; }
       if (q === null || q <= 1) { toast('Scrivi la quota totale (es. 1.95)'); return; }
-      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, r: 'aperta', bk: S.bookLast, sp: S.bkNew.sp || null, mk: S.bkNew.sp ? S.bkNew.mk || null : null });
-      bkSave(); S.bkNew = { t: S.bkNew.t || 'singola', sp: S.bkNew.sp }; toast('Giocata aggiunta'); break;
+      const u_ = st && st > 0 && S.bkUnit > 0 ? st / S.bkUnit : (S.bkNew.u != null ? +S.bkNew.u : (S.bkUDef || 1));
+      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, u: +u_.toFixed(4), r: 'aperta', bk: S.bookLast, sp: S.bkNew.sp || null, mk: S.bkNew.sp ? S.bkNew.mk || null : null });
+      S.bkUDef = +u_.toFixed(4); LS.set('bkUDef', S.bkUDef);
+      bkSave(); S.bkNew = { t: S.bkNew.t || 'singola', sp: S.bkNew.sp, u: S.bkNew.u }; toast('Giocata aggiunta'); break;
     }
+    case 'bkUq': S.bkNew.u = +v; S.bkNew.s = ''; break;
+    case 'bkUin': { const x = num(el.value); if (x && x > 0) { S.bkNew.u = x; S.bkNew.s = ''; } break; }
+    case 'bkEur': { const x = num(el.value); S.bkNew.s = el.value; if (x && x > 0 && S.bkUnit > 0) S.bkNew.u = +(x / S.bkUnit).toFixed(4); break; }
+    case 'bkUnit': { const x = num(el.value); S.bkUnit = x && x > 0 ? x : null; LS.set('bkUnit', S.bkUnit); break; }
+    case 'bkUedit': { const b = S.bk.find(x => x.id === el.dataset.id); const x = num(el.value); if (b && x && x > 0) { b.u = x; b.s = S.bkUnit > 0 ? +(x * S.bkUnit).toFixed(2) : b.s; bkSave(); } break; }
     case 'bkRes': { const b = S.bk.find(x => x.id === el.dataset.id); if (b) { b.r = b.r === v ? 'aperta' : v; bkSave(); } break; }
     case 'bkDel': { const b = S.bk.find(x => x.id === v); if (b && confirm('Eliminare «' + b.n + '»?')) { S.bk = S.bk.filter(x => x.id !== v); bkSave(); } break; }
     case 'bkExport': {
