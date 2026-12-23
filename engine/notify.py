@@ -13,6 +13,8 @@ import requests
 from . import liste, models, x12
 
 MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
+MIN_EV_TG = {"nba": 0.08}  # soglia degli avvisi Telegram per sport (NBA alzata all'8% dopo l'analisi sulle quote mediane)
+CAL = {}  # correzione della sicurezza del modello per sport [a, b] (linearch.calib_test), si applica prima della miscela
 MAX_EV_1X2 = 0.12  # calcio 1X2 finche' il peso del modello non e' stimato: sopra e' quasi sempre un errore del modello
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
 MW = {}  # peso del modello rispetto al mercato per sport (stimato sulle linee vere); senza stima 0.5
@@ -138,6 +140,9 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                 if sp == "nfl" and "td" not in mk and under and mk not in models.BERNOULLI:
                     sides.append(("under", under, 1 - pm, 1 - fair))
                 for side, q, pm_s, imp in sides:
+                    if CAL.get(sp):
+                        from .linearch import cal_apply
+                        pm_s = cal_apply(pm_s, CAL[sp])
                     w_ = float(MW.get(sp, 0.5))
                     pb = w_ * pm_s + (1 - w_) * imp
                     e = pb * q - 1
@@ -176,6 +181,8 @@ def run(app, state, now, log=print, max_items=5):
         del sent[k]
     new, per_g, per_p = [], {}, set()
     for c in candidates(app, now, only=FOCUS):
+        if c["e"] < MIN_EV_TG.get(c["sport"], 0.0):
+            continue  # sotto la soglia Telegram di quello sport (resta tra le giocate dell'app)
         if c["k"] in sent or len(new) >= max_items:
             continue
         pk = (c["g"], c.get("pid"))

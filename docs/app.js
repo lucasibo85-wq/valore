@@ -556,10 +556,52 @@ function lineFor(sport, p, m) {
 
 /** Probabilita' finale delle prop: peso del modello (stimato per sport sulle linee vere) + probabilita' giusta dei
     bookmaker senza margine. null se manca la stima o la probabilita' giusta: allora vale lo stile di gioco (pAdj). */
+/** Stato: allarmi Swift a parte, linea di chiusura di tutte le giocate consigliate, correzione del modello NBA */
+function statoVerifica() {
+  const bt = S.data.bt || {};
+  const sg = x => x == null ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%';
+  const col = x => x == null ? 'var(--text2)' : x >= 0 ? 'var(--good)' : 'var(--bad2)';
+  const clvRow = d => { const t = d.pro + d.contro + d.fermo; return t ? `<div class="list-row"><span>Linea di chiusura (${t})</span><span class="mono small">a favore <b style="color:var(--good)">${Math.round(d.pro / t * 100)}%</b> · contro <b style="color:var(--bad2)">${Math.round(d.contro / t * 100)}%</b> · ferma ${Math.round(d.fermo / t * 100)}%</span></div>` : ''; };
+  const roiRows = d => `<div class="list-row"><span>Giocate chiuse</span><b class="mono">${d.n} · ${d.w}V ${d.l}P</b></div>
+    <div class="list-row"><span>Rendimento alla quota del consiglio</span><b class="mono" style="color:${col(d.roi)}">${sg(d.roi)}</b></div>
+    ${d.nc ? `<div class="list-row"><span>Rendimento alla quota di chiusura (${d.nc})</span><span class="mono" style="color:${col(d.roi_cl)}">${sg(d.roi_cl)}</span></div>` : ''}`;
+  let out = '';
+  const sw = bt.swift;
+  out += `<div class="card" style="gap:4px"><h2 style="margin:0">⚡ Allarmi Swift</h2>${sw ? roiRows(sw) + clvRow(sw) + `<div class="list-row"><span>Proposte con linea ferma all'allarme</span><span class="mono">${sw.ferme}</span></div>${sw.aperte ? `<div class="small muted">${sw.aperte} ancora da giocare</div>` : ''}`
+    : '<p class="small muted" style="margin:0">Ancora nessuna giocata proposta da un allarme: i conti partono dal prossimo.</p>'}
+    <p class="note" style="margin:0">Le giocate proposte dagli allarmi, alla quota mediana del momento dell'allarme, separate dal resto. Linea di chiusura «a favore» = dopo l'allarme la linea è salita (o la probabilità giusta dell'Over è cresciuta): il mercato ha dato ragione all'allarme.</p></div>`;
+  const ca = bt.clv_all;
+  if (ca && ca.sport) {
+    const SPN = { nba: 'NBA', eul: 'Eurolega', nfl: 'NFL', soccer: 'Calcio', mlb: 'MLB' };
+    out += `<div class="card" style="gap:4px"><h2 style="margin:0">📈 Tutte le giocate consigliate</h2><div class="small muted">dal ${esc(fmtDate(ca.dal))}: prima quota consigliata e linea di chiusura</div>
+      ${Object.entries(ca.sport).map(([sp, d]) => `<div class="kicker" style="margin-top:8px">${SPN[sp] || sp}</div>${d.n ? roiRows(d) : ''}${clvRow(d)}${d.x ? `<div class="small muted">${d.x} senza più valore prima del via (contate lo stesso)</div>` : ''}`).join('')}
+      <p class="note" style="margin:0">Ogni giocata è fissata la prima volta che l'app la consiglia (linea e quota mediana), poi fino al via si registra solo la linea di chiusura. Se la linea va spesso a favore, il valore è vero anche quando i risultati oscillano.</p></div>`;
+  }
+  const ct = (((bt.real || {}).nba) || {}).calib;
+  if (ct) {
+    const band = b => b.map(([n, p, y]) => `<span class="mono">${Math.round(p * 100)}→${Math.round(y * 100)}%</span>`).join(' · ');
+    out += `<div class="card" style="gap:4px"><h2 style="margin:0">🎯 Correzione del modello NBA</h2>
+      <div class="list-row"><span>Stimata su</span><span class="mono small">${ct.n_train} linee fino al ${esc(fmtDate(ct.dal))}</span></div>
+      <div class="list-row"><span>Provata su</span><span class="mono small">${ct.n_test} linee dopo</span></div>
+      <div class="list-row"><span>Errore (log-loss) senza → con</span><b class="mono" style="color:${ct.ll_cal < ct.ll_raw ? 'var(--good)' : 'var(--bad2)'}">${ct.ll_raw.toFixed(4)} → ${ct.ll_cal.toFixed(4)}</b></div>
+      <div class="small muted">Previsto → uscito, senza: ${band(ct.b_raw)}</div><div class="small muted">con: ${band(ct.b_cal)}</div>
+      <div class="list-row"><span>Peso del modello sul mercato (con la correzione)</span><b class="mono">${Math.round(ct.w_cal * 100)}%</b></div>
+      <div class="list-row"><span>Stato</span><b>${ct.ok ? 'attiva' + (ct.w_cal < MIN_W ? ' · peso sotto il 15%: niente giocate NBA' : '') : 'non attiva: non migliora'}</b></div>
+      <p class="note" style="margin:0">Il modello era troppo sicuro (le probabilità estreme uscivano meno del previsto). La correzione si stima sulle linee vere più vecchie e si prova su quelle dopo; se migliora si usa, e il peso rispetto al mercato si ricalcola con le probabilità corrette. Si rifà a ogni aggiornamento.</p></div>`;
+  }
+  return out;
+}
+/** Correzione della sicurezza del modello (stimata dal motore sulle linee vere): p' = sigmoide(a + b * logit(p)) */
+function pCal(sport, p) {
+  const ab = (S.data.pcal || {})[sport];
+  if (!ab || p == null || p <= 0 || p >= 1) return p;
+  const z = ab[0] + ab[1] * Math.log(p / (1 - p));
+  return 1 / (1 + Math.exp(-z));
+}
 function calP(sport, pp, fairSide) {
   const W = (S.data.mw || {})[sport];
   if (W == null || fairSide == null || !isFinite(fairSide) || fairSide <= 0 || fairSide >= 1) return null;
-  return W * pp + (1 - W) * fairSide;
+  return W * pCal(sport, pp) + (1 - W) * fairSide;
 }
 const evC = (pc, odds, push = 0) => Math.min(pc, 1 - push) * odds + push - 1;
 /** Sport in cui, sulle linee vere, il modello non aggiunge niente al mercato (peso < 15%): nessuna giocata consigliata.
@@ -2157,7 +2199,7 @@ function viewStato() {
       ${(() => { const R = (S.data.bt || {}).real; if (!R) return `<div class="league">Linee vere dei bookmaker</div><p class="note">L'app salva da adesso le linee vere (l'ultima prima della partita) con la proiezione di quel momento. Dopo qualche settimana qui vedrai se le probabilità e il valore dell'app reggono sulle linee reali.</p>`;
         return `<div class="league">Linee vere dei bookmaker (ultimi 75 giorni)</div>` + Object.entries(R).map(([sp, x]) => `
           <div class="calg calh"><span>${esc(SPORT_LABEL[sp] || sp)}</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>
-          ${x.b.map(([n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('')}
+          ${(x.b || []).map(([n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('')}
           ${x.wfit ? `<div class="calg calh"><span>Con il mercato</span><span>N</span><span></span><span>Prev → Reale</span><span></span></div>
             <div class="calg"><span class="b calm">Peso modello</span><span class="mono">${x.wfit.n}</span><span></span><span class="mono b">${Math.round(x.wfit.w * 100)}%</span><span class="tiny">${x.wfit.n < 300 ? 'servono 300' : x.wfit.w < 0.15 ? 'nessuna giocata' : 'in uso'}</span></div>
             ${x.wfit.b1.map(([n, pp, y]) => `<div class="calg ${n < 50 ? 'few' : ''}"><span class="calm">prev. ~${pct(pp)}</span><span class="mono">${n}</span><span></span><span class="mono">${pct(pp)} → <span style="color:${n < 50 ? 'inherit' : Math.abs(pp - y) <= 0.05 ? 'var(--text)' : 'var(--book)'}">${pct(y)}</span></span><span class="tiny">${n < 50 ? 'pochi dati' : ''}</span></div>`).join('')}` : ''}
@@ -2177,6 +2219,7 @@ function viewStato() {
       <div class="list-row"><span>Peso del modello</span><b class="mono">${w != null ? Math.round(w * 100) + '%' : '50% (provvisorio)'}</b></div>
       ${x && x.n >= 30 ? `<div class="list-row"><span>Errore (log-loss): modello / mercato / miscela</span><span class="mono">${x.ll_mod.toFixed(3)} / ${x.ll_mkt.toFixed(3)} / ${x.ll_w.toFixed(3)}</span></div>` : ''}
       <p class="note" style="margin:0">Sull'1X2 la probabilità è il modello mescolato con quella giusta del mercato. Il peso si stima da solo sulle quote di chiusura e sui risultati: si usa da 300 partite${x && x.n < 300 ? ` (mancano ${300 - x.n})` : ''}. Fino ad allora: 50% e valore oltre il +12% in grigio, «da verificare». Più basso è l'errore, meglio è.</p></div>`; })()}
+    ${statoVerifica()}
     ${(() => { const x = (S.data.bt || {}).assenze; if (!x || !x.vecchio) return '';
       const row = (lab, k, sub) => { const o = (x[sub ? 'vecchio_diversi' : 'vecchio'] || {})[k], n = (x[sub ? 'nuovo_diversi' : 'nuovo'] || {})[k], d = (x[sub ? 'nuovo_dvp_diversi' : 'nuovo_dvp'] || {})[k];
         if (o == null || n == null) return '';

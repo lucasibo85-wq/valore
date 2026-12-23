@@ -577,7 +577,8 @@ def main():
     diag["calib"] = safe("diagnostica", calib.report, state, today)
     safe("quote d'apertura", opening_odds, app, now)
     state.pop("nfl_vk", None)  # vecchia correzione NFL (distribuzioni allargate), sostituita dal peso modello/mercato
-    notify.MW = dict(state.get("mkt_w") or {})  # peso modello/mercato per sport (linee vere)
+    notify.MW = dict(state.get("mkt_w") or {})
+    notify.CAL = dict(state.get("pcal") or {})  # peso modello/mercato per sport (linee vere)
     # lista nera / in forma: comandi al bot Telegram, valgono su tutti i dispositivi e per gli avvisi
     liste.init(state, cfg)
     safe("liste giocatori", liste.read_telegram, state, log)
@@ -588,7 +589,9 @@ def main():
     if state.get("tg_bot"):
         app["tgbot"] = state["tg_bot"]
     app["mw"] = dict(notify.MW)
+    app["pcal"] = dict(notify.CAL)
     safe("allarme Swift (invio)", swift.alert, app, sw_new, sw_snap, state, now, teams, log, hist)
+    safe("allarme Swift (risultati)", swift.track_update, app, now, nba_logs)
     if tg_found:
         safe("notizie Telegram (rientri)", tgnews.back_in, tg_found, espn_inj, state, now, teams, log)
     safe("avvisi Telegram", notify.run, app, state, now, log)
@@ -641,12 +644,23 @@ def main():
             app.setdefault("bt", {})["real"] = real
             # peso del modello rispetto al mercato, per sport, stimato sulle linee vere (servono almeno 300 prove)
             mw = state.setdefault("mkt_w", {})
+            pcal = state.setdefault("pcal", {})
             for sp_, x in real.items():
                 wf = x.get("wfit")
-                if wf and wf["n"] >= 300:
+                ct = x.get("calib")
+                if ct and ct.get("ok"):
+                    # correzione stimata sul periodo vecchio e migliore su quello nuovo: si usa, e il peso rispetto al
+                    # mercato e' quello ricalcolato con le probabilita' corrette
+                    pcal[sp_] = [ct["a"], ct["b"]]
+                    mw[sp_] = ct["w_cal"]
+                    log("Linee vere %s: correzione modello a=%.3f b=%.3f (errore %.4f -> %.4f sul periodo di prova), peso %.2f" % (
+                        sp_.upper(), ct["a"], ct["b"], ct["ll_raw"], ct["ll_cal"], ct["w_cal"]))
+                elif wf and wf["n"] >= 300:
+                    pcal.pop(sp_, None)
                     mw[sp_] = wf["w"]
                     log("Linee vere %s: peso del modello %.2f (su %d prove)" % (sp_.upper(), wf["w"], wf["n"]))
             app["mw"] = dict(mw)
+            app["pcal"] = dict(pcal)
             for sp_, x in real.items():
                 log("Linee vere %s: %s%s%s" % (sp_.upper(),
                     ("%d prove, previsto %.0f%% uscito %.0f%%" % (x["n"], x["p"] * 100, x["y"] * 100)) if "n" in x else "nessun risultato ancora",

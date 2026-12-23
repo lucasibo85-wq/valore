@@ -166,6 +166,9 @@ def plays(app, new_out, snap, teams, hist=None):
                         continue
                     mu, r = p["mk"][mk]
                     pm = models.prob_over(float(row[0]), mu, r)
+                    if notify.CAL.get("nba"):
+                        from .linearch import cal_apply
+                        pm = cal_apply(pm, notify.CAL["nba"])
                     w_ = float(notify.MW.get("nba", 0.5))
                     pb = w_ * pm + (1 - w_) * fair
                     e = pb * q - 1
@@ -231,6 +234,7 @@ def alert(app, new_out, snap, state, now, teams, log=print, hist=None):
                      "p": [[c["pid"], c["m"], c["line"], round(c["e"], 3)] for c in it["plays"]]} for it in items]
     if not items:
         return
+    record(items, app, now)
     tok, chat = notify._keys()
     if not tok or not chat:
         log("Allarme Swift: Telegram non impostato")
@@ -242,3 +246,66 @@ def alert(app, new_out, snap, state, now, teams, log=print, hist=None):
             lg.append(now.strftime("%Y-%m-%d"))
         sw["log"] = lg
         log("Allarme Swift: inviato (%d giocatori Out)" % len(items))
+
+
+# ------------------------------------------------------------------ risultati degli allarmi (Stato)
+FILE = "swift_picks.json"
+
+
+def record(items, app, now):
+    """Le giocate proposte dall'allarme, fissate al momento dell'allarme (linea, quota mediana, probabilita' giusta)."""
+    from . import store, track
+    sp = store.read_json(FILE, {})
+    t_of = {g["id"]: g["t"] for g in (app.get("nba") or {}).get("games", [])}
+    for it in items:
+        for c in it["plays"]:
+            k = "%s|%s|%s" % (it["g"], c["pid"], c["m"])
+            if k in sp:
+                continue
+            v = {"t": t_of.get(it["g"], "")[:16], "s": "nba", "g": it["g"], "kd": "prop", "sd": "over", "pid": c["pid"], "m": c["m"],
+                 "ln": c["line"], "q": round(c["q"], 2), "e": round(c["e"], 3), "lb": "%s Over %s %s" % (c["n"], c["line"], c["m"]),
+                 "t0": now.strftime("%Y-%m-%dT%H:%M"), "moved": 1 if c.get("moved") else 0, "out": it["out"]["n"]}
+            v["f0"] = track.cur_fair(app, v)
+            sp[k] = v
+    store.write_json(FILE, sp, compact=True)
+
+
+def track_update(app, now, logs):
+    """Linea di chiusura fino al via, poi risultato; riepilogo per lo Stato in app["bt"]["swift"]."""
+    from . import store, track
+    sp = store.read_json(FILE, {})
+    if not sp:
+        return
+    t_now = now.strftime("%Y-%m-%dT%H:%M")
+    rows, done = {}, set()
+    for r in logs:
+        rows[(str(r["gid"]), str(r["pid"]))] = r
+        done.add(str(r["gid"]))
+    for v in sp.values():
+        if v.get("o"):
+            continue
+        if v["t"] and v["t"] > t_now:
+            cl = track.closing(app, v)
+            if cl:
+                v["cl"] = cl
+            continue
+        if str(v["g"]) not in done:
+            continue
+        r = rows.get((str(v["g"]), str(v["pid"])))
+        if r is None:
+            v["o"] = "V"
+            continue
+        comps = models.NBA_MARKETS.get(v["m"])
+        if not comps:
+            continue
+        val = models.market_value(r, comps, v["m"])
+        v["av"] = val
+        v["o"] = "V" if val == float(v["ln"]) else ("W" if val > float(v["ln"]) else "L")
+    old = (now - dt.timedelta(days=120)).strftime("%Y-%m-%d")
+    sp = {k: v for k, v in sp.items() if v.get("t0", "") >= old}
+    store.write_json(FILE, sp, compact=True)
+    s_ = track.summary(sp).get("nba")
+    if s_:
+        s_["aperte"] = sum(1 for v in sp.values() if not v.get("o"))
+        s_["ferme"] = sum(1 for v in sp.values() if not v.get("moved"))
+        app.setdefault("bt", {})["swift"] = s_

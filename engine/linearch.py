@@ -140,6 +140,84 @@ def fit_weight(rows):
     return {"w": best, "n": len(rows), "b0": bands(1.0), "b1": bands(best)}
 
 
+def _logit(p):
+    import math
+    p = min(max(p, 1e-4), 1 - 1e-4)
+    return math.log(p / (1 - p))
+
+
+def cal_apply(p, ab):
+    """Correzione della sicurezza del modello: p' = sigmoide(a + b * logit(p)). b < 1 = probabilita' estreme avvicinate a 50%."""
+    import math
+    if not ab:
+        return p
+    z = ab[0] + ab[1] * _logit(p)
+    return 1 / (1 + math.exp(-z))
+
+
+def fit_calib(rows):
+    """(a, b) che minimizzano la log-loss di sigmoide(a + b*logit(p)) contro gli esiti (metodo di Newton)."""
+    import math
+    a, b = 0.0, 1.0
+    xs = [(_logit(p), y) for p, y in rows]
+    for _ in range(30):
+        ga = gb = haa = hab = hbb = 0.0
+        for x, y in xs:
+            q = 1 / (1 + math.exp(-(a + b * x)))
+            d = q - y
+            w = q * (1 - q)
+            ga += d
+            gb += d * x
+            haa += w
+            hab += w * x
+            hbb += w * x * x
+        det = haa * hbb - hab * hab
+        if det <= 1e-9:
+            break
+        da = (hbb * ga - hab * gb) / det
+        db = (haa * gb - hab * ga) / det
+        a, b = a - da, b - db
+        if abs(da) < 1e-6 and abs(db) < 1e-6:
+            break
+    return round(a, 4), round(b, 4)
+
+
+def _ll(rows):
+    import math
+    return sum(-math.log(max(1e-6, p if y else 1 - p)) for p, y in rows) / max(1, len(rows))
+
+
+def calib_test(wfit, min_n=1000, share=0.6):
+    """Correzione stimata su un periodo (le partite piu' vecchie, share) e provata su quello dopo; poi il peso rispetto al
+    mercato ricalcolato con le probabilita' corrette (sul periodo di prova e su tutto). wfit: (p, giusta, esito, data)."""
+    if len(wfit) < min_n:
+        return None
+    rows = sorted(wfit, key=lambda x: x[3])
+    cut = rows[int(len(rows) * share)][3]
+    tr = [x for x in rows if x[3] < cut]
+    te = [x for x in rows if x[3] >= cut]
+    if len(tr) < 400 or len(te) < 300:
+        return None
+    ab = fit_calib([(p, y) for p, _, y, _ in tr])
+    raw = [(p, y) for p, _, y, _ in te]
+    cal = [(cal_apply(p, ab), y) for p, _, y, _ in te]
+
+    def bands(rr):
+        out = []
+        for lo, hi in BUCKETS:
+            sel = [x for x in rr if lo <= x[0] < hi]
+            if sel:
+                out.append([len(sel), round(sum(x[0] for x in sel) / len(sel), 3), round(sum(x[1] for x in sel) / len(sel), 3)])
+        return out
+    w_raw = fit_weight([(p, f, y) for p, f, y, _ in te])["w"]
+    w_cal = fit_weight([(cal_apply(p, ab), f, y) for p, f, y, _ in te])["w"]
+    w_all = fit_weight([(cal_apply(p, ab), f, y) for p, f, y, _ in rows])["w"]
+    return {"a": ab[0], "b": ab[1], "n_train": len(tr), "n_test": len(te), "dal": cut[:10],
+            "ll_raw": round(_ll(raw), 4), "ll_cal": round(_ll(cal), 4), "b_raw": bands(raw), "b_cal": bands(cal),
+            "w_test_raw": w_raw, "w_test_cal": w_cal, "w_cal": w_all,
+            "ok": 1 if _ll(cal) < _ll(raw) - 0.002 else 0}
+
+
 def evaluate(arch, logs_by_sport, min_ev=0.05, mw=None):
     mw = mw or {}
     """1) probabilita' del modello alle linee di chiusura contro i risultati (per fascia);
@@ -212,7 +290,7 @@ def evaluate(arch, logs_by_sport, min_ev=0.05, mw=None):
                     test.append((p, y))
                     q_med = med or over
                     if fair:
-                        wfit.append((p, float(fair), y))
+                        wfit.append((p, float(fair), y, g.get("t", "")))
                     e, pb = _ev(p, fair, q_med, W)
                     if e >= min_ev and q_med <= 3.5:
                         picks.append((over, q_med, b365, y, pb, "over"))
@@ -242,7 +320,10 @@ def evaluate(arch, logs_by_sport, min_ev=0.05, mw=None):
                             "roi_b365": round(sum((x[2] - 1) if x[3] else -1 for x in bp) / len(bp), 3) if bp else None,
                             "n_b365": len(bp)}
         if len(wfit) >= 150:
-            res["wfit"] = fit_weight(wfit)
+            res["wfit"] = fit_weight([x[:3] for x in wfit])
+            ct = calib_test(wfit)
+            if ct:
+                res["calib"] = ct
         res["w_used"] = W
         if clv:
             n = len(clv)
