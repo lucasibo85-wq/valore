@@ -557,6 +557,43 @@ function lineFor(sport, p, m) {
 
 /** Probabilita' finale delle prop: peso del modello (stimato per sport sulle linee vere) + probabilita' giusta dei
     bookmaker senza margine. null se manca la stima o la probabilita' giusta: allora vale lo stile di gioco (pAdj). */
+/** Elenco completo in testo semplice (tutti i giocatori con quota e le partite di squadra), da leggere o copiare tutto in
+ *  una volta: niente schede disegnate solo scorrendo. Rispetta sport, giornata e partite scelte (📌). */
+function viewText() {
+  const L = [];
+  const pins = pinned();
+  const okG = (sp, g) => !g ? false : (Object.keys(pins).length && gamesList(sp).some(x => pins[x.id]) ? !!pins[g.id] : (!S.gDaySel || S.gDaySel === 'pin' || gDay(g.t) === S.gDaySel));
+  for (const sp of ['nba', 'eul', 'nfl', 'soccer']) {
+    const games = gamesList(sp).filter(g => okG(sp, g)).sort((a, b) => a.t.localeCompare(b.t));
+    if (!games.length) continue;
+    L.push('=== ' + SPORT_LABEL[sp] + ' ===');
+    for (const g of games) {
+      const title = sp === 'soccer' ? `${g.h} – ${g.a}` : `${g.an} @ ${g.hn}`;
+      L.push('', `## ${title} · ${fmtTime(g.t)}`);
+      const od = sp === 'soccer' ? tmOdds(g) : tmOddsG(sp, g);
+      for (const [k, gr, lab, p] of g.mk || []) {
+        const q = od[k];
+        if (!q) continue;
+        const e = tmE(g, k, p, q), ok = tmVal(g, k, p, q) || (sp === 'soccer' && matchValue(g).side === lab);
+        L.push(`  squadra · ${lab}: quota ${(+q).toFixed(2)} · modello ${pct(p)} · EV ${sgn(e)}${chk12(g, k, q, p) ? ' (da verificare)' : ok && e > 0 ? ' VALORE' : ''}`);
+      }
+      for (const p of players(sp).filter(x => x.g === g.id)) {
+        const out = [];
+        for (const [m, lab] of mkList(sp, p)) {
+          if (!(p.odds || {})[m]) continue;
+          const e = evaluate(sp, p, m);
+          out.push(`${lab} ${e.line}: proiez. ${(+e.mu).toFixed(1)} · ${e.side === 'under' ? 'Under' : 'Over'} @ ${e.odds ? (+e.odds).toFixed(2) : '—'} · EV ${e.ev == null ? '—' : sgn(e.ev)}${e.ok && e.ev > 0 ? ' VALORE' : e.fo ? ' (fuori focus)' : e.mo ? ' (quota sopra la media)' : ''}`);
+        }
+        if (out.length) L.push(`  ${p.n} (${p.t} vs ${p.o})${p.st ? ' [' + p.st + ']' : ''}${p.m ? ' · ' + Math.round(p.m) + ' min' : ''}${p.up ? ' · in crescita' : ''}`, ...out.map(x => '    - ' + x));
+      }
+    }
+    L.push('');
+  }
+  const txt = L.join('\n') || 'Nessuna partita con quote per questa scelta.';
+  return header('Elenco in testo', 'Tutti i giocatori con quota', 'javascript:history.back()') + `</header><main>
+    <p class="small muted" style="margin:0">Tutte le partite e i giocatori con quota, in testo semplice (giornata e partite scelte 📌 come in Giocatori). Valore calcolato sulla quota mediana.</p>
+    <pre class="txtlist">${esc(txt)}</pre></main>`;
+}
 /** Stato: allarmi Swift a parte, linea di chiusura di tutte le giocate consigliate, correzione del modello NBA */
 function statoVerifica() {
   const bt = S.data.bt || {};
@@ -1205,6 +1242,7 @@ function render(opts) {
   else if (parts[0] === 'chicche') html = viewChicche();
   else if (parts[0] === 'preferiti') html = viewFavs();
   else if (parts[0] === 'stato') html = viewStato();
+  else if (parts[0] === 'testo') html = viewText();
   else if (parts[0] === 'squadra') html = viewTeam(parts[1], parts[2]);
   else if (parts[0] === 'box') html = viewBox(parts[1], parts[2], parts[3], q.pid);
   else if (parts[0] === 'partite') html = viewGames();
@@ -1566,8 +1604,34 @@ function info12(m, k, p) {
   return s + (ln ? '<br>' + ln : '');
 }
 /** EV di un mercato di squadra: per l'1X2 del calcio con la miscela modello/mercato, per il resto come prima */
+/* Basket / NFL / NHL / MLB: vincente, handicap e totali di squadra. Come per l'1X2 del calcio: modello mescolato 50/50
+ * con il mercato (le due quote dello stesso mercato senza margine, o la quota con il margine tipico) e tetto all'EV del
+ * 12%: sopra e' quasi sempre il modello troppo sicuro (es. sfavorita data vincente con +20%). */
+const US_SP = ['nba', 'eul', 'nfl', 'nhl', 'mlb'];
+const isUSk = (m, k) => !!m && !('px' in m) && /^(ml[12]|[ha]sp:|[ha]?[ou]:)/.test(k);
+function usPartner(k) {
+  if (k === 'ml1') return 'ml2';
+  if (k === 'ml2') return 'ml1';
+  let x = k.match(/^([ha])sp:(.+)$/);
+  if (x) return (x[1] === 'h' ? 'asp:' : 'hsp:') + String(-Number(x[2]));
+  x = k.match(/^([ha]?)([ou]):(.+)$/);
+  return x ? x[1] + (x[2] === 'o' ? 'u' : 'o') + ':' + x[3] : null;
+}
+function usSport(m) {
+  if (m._sp === undefined) m._sp = US_SP.find(sp => gamesList(sp).some(g => g.id === m.id)) || null;
+  return m._sp;
+}
+function usFair(m, k, q) {
+  const sp = usSport(m);
+  const od = sp ? tmOddsG(sp, m) : {};
+  const q2 = od[usPartner(k)];
+  if (q2 > 1) { const a = 1 / q, b = 1 / q2; return a / (a + b); }
+  return pMkt(q);
+}
+const US_CAP = 0.12;
 function tmE(m, k, p, q) {
   if (!q) return null;
+  if (isUSk(m, k)) return (0.5 * p + 0.5 * usFair(m, k, q)) * q - 1;
   if (!is12(m, k)) return ev(p, q);
   const f = fair12(m);
   if (!f) return ev(p, q);
@@ -1575,7 +1639,7 @@ function tmE(m, k, p, q) {
   return (w * p + (1 - w) * f[X12I[k]]) * q - 1;
 }
 /** 1X2 da verificare: EV oltre il tetto, oppure peso del modello sotto il 15% (il mercato sa gia' tutto) */
-const chk12 = (m, k, q, p) => is12(m, k) && !!q && (tmE(m, k, p, q) > cap12() || w12() < MIN_W);
+const chk12 = (m, k, q, p) => (is12(m, k) && !!q && (tmE(m, k, p, q) > cap12() || w12() < MIN_W)) || (isUSk(m, k) && !!q && tmE(m, k, p, q) > US_CAP);
 const tmVal = (m, k, p, q) => !!q && !xlBlock(m, k) && !chk12(m, k, q, p) && tmE(m, k, p, q) > 0 && playable(p, q);
 function matchValue(m) {
   if (m.unrel) return { best: null, side: null }; // stima non affidabile: nessun valore, nemmeno con quote scritte a mano
@@ -2280,8 +2344,8 @@ function tmValue(sport, m) {
   const od = tmOddsG(sport, m);
   for (const [k, g, l, p] of m.mk) {
     const q = od[k];
-    if (!q || !playable(p, q)) continue;
-    const e = ev(p, q);
+    if (!tmVal(m, k, p, q)) continue;
+    const e = tmE(m, k, p, q);
     if (out.best === null || e > out.best) Object.assign(out, { best: e, side: l });
   }
   return out;
@@ -2294,13 +2358,14 @@ function findGame(sport, id) {
 function marketRows(sport, m, rows, odds) {
   return rows.map(([k, g, label, p]) => {
     const q = odds[k];
-    const e = q ? ev(p, q) : null;
+    const e = q ? tmE(m, k, p, q) : null;
+    const chk = q && chk12(m, k, q, p);
     const fs = { sport, g: m.id, pid: null, m: 'tm', side: k, line: null, id1: m.id1, id2: m.id2, bo: m.bo,
       label: sport === 'tennis' ? label : `${label} (${m.a} @ ${m.h})`, ctx: sport === 'tennis' ? `${m.tour} · ${m.p1} – ${m.p2}` : `${SPORT_LABEL[sport]} · ${m.an} @ ${m.hn}` };
     return `<div style="display:grid;grid-template-columns:30px minmax(0,1.6fr) 0.7fr 0.9fr 44px;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)">${favBtn(fs, 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${evTag(p, q, e)}</span></div>
-      <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:${q && isValue(p, q) ? 'var(--accent)' : 'var(--model)'}"></div></div>
+        <span class="tiny muted">${pct(p, 1)}${isUSk(m, k) && q ? ` · con il mercato ${pct(0.5 * p + 0.5 * usFair(m, k, q), 1)}` : ''} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${chk ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · da verificare: troppo lontano dal mercato</b>` : evTag(p, q, e)}</span></div>
+      <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:${q && tmVal(m, k, p, q) ? 'var(--accent)' : 'var(--model)'}"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-sp="${sport}" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}"
         style="height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font:700 14px var(--mono);width:100%;color:var(--text)">
       </div>`;
@@ -2450,8 +2515,8 @@ function buildChiccheRaw() {
       for (const [k, g, label, pm] of m.mk) {
         const q = od[k];
         if (!q) continue;
-        const e = ev(pm, q);
-        if (e < 0.02 || !playable(pm, q)) continue;
+        const e = tmE(m, k, pm, q);
+        if (e < 0.02 || !tmVal(m, k, pm, q)) continue;
         val.push({ score: e, title, sub: `${g} · ${label} @${q.toFixed(2)} · modello ${pct(pm)}`, ctx, href: sp === 'tennis' ? `#/tennis/${m.id}` : `#/gara/${sp}/${m.id}`,
           badge: e > 0.15 ? `<span class="badge warn">Da verificare ${sgn(e, 0)}</span>` : `<span class="badge val">EV ${sgn(e)}</span>`,
           sel: { sport: sp, g: m.id, pid: null, m: 'tm', side: k, line: null, odds: q, p: pm, push: 0,
@@ -2581,8 +2646,8 @@ function buildDailyRaw() {
         let score;
         const manualQ = !!((S.manual[sp + '|mk|' + m.id] || {})[k]);
         if (q && !manualQ) {
-          if (!isValue(p, q)) continue;
-          score = 0.08 + ev(p, q);
+          if (!(sp === 'soccer' ? isValue(p, q) && !chk12(m, k, q, p) : tmVal(m, k, p, q))) continue;
+          score = 0.08 + tmE(m, k, p, q);
         } else if (q) {
           // quota scritta da te su una giocata gia' proposta: resta in elenco con il suo EV
           if (sp !== 'soccer' || base === null || p < 0.6 || p > 0.88 || p - base < 0.08) continue;
@@ -2604,7 +2669,7 @@ function buildDailyRaw() {
           if (n / hh.length < 0.35) continue;
           score += 0.05 * (n / hh.length - 0.5);
         }
-        if (q) why.push(`Quota ${q.toFixed(2)} · EV ${sgn(ev(p, q))}`);
+        if (q) why.push(`Quota ${q.toFixed(2)} · EV ${sgn(tmE(m, k, p, q))}`);
         const title = sp === 'soccer' ? `${m.h} – ${m.a}` : `${m.an} @ ${m.hn}`;
         const cand = { kind: 't', sport: sp, score, p, g: m.id, t: m.t, k, q: q || null, qm: qMin(p), why, title,
           pick: sp === 'soccer' ? label : `${label} (${gname})`, ctx: `${sp === 'soccer' ? ((S.data.leagues || {})[m.lg] || 'Calcio') : SPORT_LABEL[sp]} · ${fmtTime(m.t)}`,
@@ -3031,7 +3096,8 @@ function viewPlayers(q) {
       <button class="chip ${S.compact ? 'on' : ''}" data-act="compact">${S.compact ? '☰ Compatta' : '▤ Estesa'}</button>
       <button class="chip" data-act="sort">${S.sort === 'valore' ? 'Ordina: valore' : 'Ordina: proiezione'}</button>
     </div></div></header>
-    <main>${list}${rows.length > lim ? `<button class="btn ghost" data-act="more">Mostra altri giocatori (${rows.length - lim})</button>` : ''}
+    <main>${list}${rows.length > lim ? `<div class="row" style="gap:8px"><button class="btn ghost" style="flex:1" data-act="more">Mostra altri ${Math.min(40, rows.length - lim)}</button><button class="btn ghost" style="flex:1" data-act="moreAll">Mostra tutti (${rows.length})</button></div>` : ''}
+    <a class="btn ghost small" href="#/testo">📋 Elenco completo in testo</a>
     <p class="note">Senza quote la linea mostrata è quella più vicina alla proiezione. Inserisci linea e quota del tuo bookmaker nella scheda del giocatore per vedere il valore.</p>${updatedLine()}</main>`;
 }
 // ------------------------------------------------------------------ SCHEDE GIOCATORE (foto, percentuali, grafico a barre)
@@ -4646,6 +4712,7 @@ function handle(act, el) {
       const cur = [].concat((S.pMate || {})[el.dataset.k] || []);
       S.pMate = Object.assign({}, S.pMate, { [el.dataset.k]: cur.filter(x => x !== v) }); break;
     }
+    case 'moreAll': { S.limit = 100000; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
     case 'more': { S.limit = (S.limit || 40) + 40; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
     case 'mrKey': S.mrKey = S.mrKey || {}; S.mrKey[S.sport] = v; break;
     case 'mrDay': S.mrDay = v; break;
