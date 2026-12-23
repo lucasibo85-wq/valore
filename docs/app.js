@@ -137,7 +137,8 @@ const gamesList = sport => memo('games|' + sport, () => rawGames(sport).filter(g
 const LG_FLAG = { ita: '🇮🇹', eng: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', esp: '🇪🇸', ger: '🇩🇪', fra: '🇫🇷', por: '🇵🇹', ned: '🇳🇱', bel: '🇧🇪', tur: '🇹🇷', sco: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', usa: '🇺🇸', bra: '🇧🇷', arg: '🇦🇷', mex: '🇲🇽',
   den: '🇩🇰', nor: '🇳🇴', swe: '🇸🇪', fin: '🇫🇮', sui: '🇨🇭', aut: '🇦🇹', gre: '🇬🇷', irl: '🇮🇪', rus: '🇷🇺', ksa: '🇸🇦', uae: '🇦🇪', qat: '🇶🇦', jpn: '🇯🇵', kor: '🇰🇷', chn: '🇨🇳',
   ind: '🇮🇳', aus: '🇦🇺', col: '🇨🇴', chi: '🇨🇱', rsa: '🇿🇦', uefa: '🇪🇺', fifa: '🌍', conmebol: '🌎', concacaf: '🌎', afc: '🌏', caf: '🌍' };
-const lgFlag = lg => LG_FLAG[String(lg || '').split('.')[0]] || '⚽';
+const SPORT_IC = { nba: '🏀', eul: '🏀', soccer: '⚽', nfl: '🏈', nhl: '🏒', mlb: '⚾', tennis: '🎾' };
+const lgFlag = lg => SPORT_IC[lg] && lg !== 'soccer' ? SPORT_IC[lg] : LG_FLAG[String(lg || '').split('.')[0]] || '⚽';
 const sportCtx = (sport, p) => sport === 'soccer' ? ((S.data.leagues || {})[p.lg] || 'Calcio') : SPORT_LABEL[sport];
 /** Esposizione attesa: minuti (NBA, calcio), turni in battuta / eliminazioni (MLB) */
 function expInfo(sport, p) {
@@ -1286,7 +1287,7 @@ function header(title, kicker, back, right, cls) {
 function sportSeg(withTennis) {
   const list = availSports(withTennis);
   if (!list.includes(S.sport)) S.sport = list[0] || 'nba';
-  const ic = { nba: '🏀', eul: '🇪🇺', soccer: '⚽', nfl: '🏈', nhl: '🏒', mlb: '⚾', tennis: '🎾' };
+  const ic = SPORT_IC;
   return `<div class="seg sports" role="tablist" aria-label="Sport">${list.map(k =>
     `<button role="tab" aria-selected="${S.sport === k}" class="${S.sport === k ? 'on' : ''}" data-act="sport" data-v="${k}">${ic[k] || ''} ${SPORT_LABEL[k]}</button>`).join('')}</div>`;
 }
@@ -1861,7 +1862,7 @@ function viewHome() {
   const pl = done.reduce((a, x) => a + (x.out === 'won' ? x.q - 1 : -1), 0);
   const sec = (t, extra) => `<div class="row between" style="margin-top:6px"><h2>${t}</h2>${extra || ''}</div>`;
   const pickRow = x => `<a class="prow" href="${x.href}">
-      ${x.ph ? headshot(x.ph.sp, x.ph.p, 40) : `<span class="prow-ic">${x.pick.length <= 3 ? esc(x.pick) : '⚽'}</span>`}
+      ${x.ph ? headshot(x.ph.sp, x.ph.p, 40) : `<span class="prow-ic">${x.pick.length <= 3 ? esc(x.pick) : SPORT_IC[(x.sel || {}).sport] || '⚽'}</span>`}
       <span class="prow-tx"><span class="tiny muted">${esc(x.ctx)} · ${esc((fmtTime(x.t).match(/\d\d:\d\d$/) || [''])[0])}</span>
         <span class="b">${esc(x.title)}</span><span class="small" style="color:var(--accent);font-weight:700">${esc(x.pick)}</span></span>
       <span class="prow-q"><b class="mono">${x.q.toFixed(2)}</b><small>${pct(x.p)}</small><span class="badge val">${sgn(x.e)}</span></span></a>`;
