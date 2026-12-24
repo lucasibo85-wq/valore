@@ -248,8 +248,112 @@ const defaultLine = (m, mu) => (BERNOULLI.has(m) || m === 'g' || m === 'a' || m 
 // ------------------------------------------------------------------ stato e archivio
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('valore.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('valore.' + k, JSON.stringify(v)); } catch (e) { /* archivio non disponibile */ } },
+  set(k, v) { try { localStorage.setItem('valore.' + k, JSON.stringify(v)); } catch (e) { /* archivio non disponibile */ } if (!SB_SKIP.has(k)) sbDirty(); },
 };
+/* ---- Account (Supabase): le impostazioni e la bankroll uguali su telefono e PC ----
+   Tabella userdata (una riga per utente, protetta da RLS). Senza account tutto resta solo sul dispositivo. */
+const SB_URL = 'https://rnxysdgjfqxaheqhjpne.supabase.co';
+const SB_KEY = 'sb_publishable_aqawXimWdQgjQc8M8z7lxw_3Ca--ZpB';
+const SB_SKIP = new Set(['code', 'sb', 'sbT', 'sbDirty']);
+const SB = { st: '', err: '', busy: false, t: null };
+const sbSess = () => { try { return JSON.parse(localStorage.getItem('valore.sb') || 'null'); } catch (e) { return null; } };
+const sbSetSess = x => { try { x ? localStorage.setItem('valore.sb', JSON.stringify(x)) : localStorage.removeItem('valore.sb'); } catch (e) { /* */ } };
+async function sbAuth(path, body) {
+  const r = await fetch(SB_URL + '/auth/v1/' + path, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.msg || j.error_description || j.message || ('Errore ' + r.status));
+  return j;
+}
+const sbKeep = j => { if (j && j.access_token) sbSetSess({ at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, id: j.user && j.user.id, email: j.user && j.user.email }); return sbSess(); };
+async function sbToken() {
+  let s = sbSess();
+  if (!s) return null;
+  if (Date.now() > s.exp - 60000) {
+    try { s = sbKeep(await sbAuth('token?grant_type=refresh_token', { refresh_token: s.rt })); }
+    catch (e) { if (/invalid|not found|expired/i.test(e.message)) { sbSetSess(null); SB.err = 'Sessione scaduta: accedi di nuovo.'; } return null; }
+  }
+  return s;
+}
+async function sbRest(method, q, body) {
+  const s = await sbToken(); if (!s) throw new Error('non collegato');
+  const r = await fetch(SB_URL + '/rest/v1/userdata' + q, { method, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + s.at, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || ('Errore ' + r.status)); }
+  return method === 'GET' ? r.json() : null;
+}
+function sbLocal() {
+  const d = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith('valore.')) continue;
+    const n = k.slice(7); if (SB_SKIP.has(n)) continue;
+    d[n] = localStorage.getItem(k);
+  }
+  return d;
+}
+function sbDirty() {
+  if (!sbSess()) return;
+  try { localStorage.setItem('valore.sbDirty', '1'); } catch (e) { /* */ }
+  clearTimeout(SB.t); SB.t = setTimeout(sbPush, 2500);
+}
+async function sbPush() {
+  const s = sbSess(); if (!s) return;
+  try {
+    const now = new Date().toISOString();
+    await sbRest('POST', '', { user_id: s.id, data: sbLocal(), updated_at: now });
+    localStorage.setItem('valore.sbT', JSON.stringify(now)); localStorage.removeItem('valore.sbDirty');
+    SB.st = 'Salvato ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); SB.err = '';
+  } catch (e) { SB.err = 'Sincronizzazione non riuscita: ' + e.message; }
+}
+/** Scarica dal cloud: se la copia online e' piu' recente la applica e ricarica l'app. first = primo accesso su questo dispositivo */
+async function sbPull(first) {
+  const s = sbSess(); if (!s) return;
+  try {
+    const rows = await sbRest('GET', '?select=data,updated_at&user_id=eq.' + s.id);
+    const row = rows && rows[0];
+    const myT = LS.get('sbT', '');
+    if (!row) { await sbPush(); return; }
+    const newer = Date.parse(row.updated_at) > (Date.parse(myT) || 0) + 1000;
+    if (!first && !newer) { if (localStorage.getItem('valore.sbDirty')) await sbPush(); else { SB.st = 'Aggiornato'; SB.err = ''; } return; }
+    const same = JSON.stringify(row.data || {}) === JSON.stringify(sbLocal());
+    for (const [k, v] of Object.entries(row.data || {})) if (!SB_SKIP.has(k) && typeof v === 'string') localStorage.setItem('valore.' + k, v);
+    localStorage.setItem('valore.sbT', JSON.stringify(row.updated_at)); localStorage.removeItem('valore.sbDirty');
+    if (!same) { location.reload(); return; }
+    SB.st = 'Aggiornato'; SB.err = '';
+  } catch (e) { SB.err = 'Sincronizzazione non riuscita: ' + e.message; }
+}
+function accountCard() {
+  const s = sbSess();
+  if (s) return `<div class="card" style="gap:8px"><div class="row between"><h2 style="margin:0">Account</h2><span class="small muted">${esc(SB.st)}</span></div>
+    <p class="note" style="margin:0">Collegato come <b>${esc(s.email || '')}</b>. Bankroll, 📌, bookmaker, filtri e impostazioni sono uguali su tutti i dispositivi dove accedi.</p>
+    ${SB.err ? `<p class="note" style="margin:0;color:var(--live)">${esc(SB.err)}</p>` : ''}
+    <div class="row"><button class="btn ghost small" data-act="sbNow">Sincronizza ora</button><button class="btn ghost small" data-act="sbOut">Esci dall'account</button></div></div>`;
+  return `<div class="card" style="gap:8px"><h2 style="margin:0">Account</h2>
+    <p class="note" style="margin:0">Accedi per avere bankroll, 📌, bookmaker e impostazioni uguali su telefono e PC. Senza account restano solo su questo dispositivo.</p>
+    <input id="sbEmail" type="email" autocomplete="username" placeholder="Email" class="search">
+    <input id="sbPw" type="password" autocomplete="current-password" placeholder="Password (almeno 6 caratteri)" class="search">
+    ${SB.err ? `<p class="note" style="margin:0;color:var(--live)">${esc(SB.err)}</p>` : ''}
+    <div class="row"><button class="btn small" data-act="sbIn"${SB.busy ? ' disabled' : ''}>Accedi</button><button class="btn ghost small" data-act="sbUp"${SB.busy ? ' disabled' : ''}>Crea account</button></div></div>`;
+}
+async function sbLogin(signup) {
+  const em = (document.getElementById('sbEmail') || {}).value || '', pw = (document.getElementById('sbPw') || {}).value || '';
+  if (!em.trim() || pw.length < 6) { SB.err = 'Scrivi email e una password di almeno 6 caratteri.'; render(); return; }
+  SB.busy = true; SB.err = ''; render();
+  try {
+    if (signup) {
+      const j = await sbAuth('signup', { email: em.trim(), password: pw });
+      if (!j.access_token) { SB.busy = false; SB.err = ''; toast('Account creato: conferma dal link che ti arriva per email, poi accedi'); render(); return; }
+      sbKeep(j);
+    } else sbKeep(await sbAuth('token?grant_type=password', { email: em.trim(), password: pw }));
+    SB.busy = false; toast('Accesso fatto');
+    await sbPull(true);
+  } catch (e) {
+    SB.busy = false;
+    SB.err = /invalid login/i.test(e.message) ? 'Email o password sbagliate.' : /not confirmed/i.test(e.message) ? 'Conferma prima l\'email dal link che ti è arrivato.' : /already registered/i.test(e.message) ? 'Questa email ha già un account: usa Accedi.' : e.message;
+  }
+  render();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sbSess()) sbPull(false); });
+setTimeout(() => { if (sbSess()) sbPull(false); }, 1500);
 const S = {
   data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false, onlyUp: false, pinG: LS.get('pinG', {}), gDaySel: '', onlyPin: false,
   books: (LS.get('books', ['bet365', 'Betwin369', 'Sisal']) || []).map(b => b === 'bet360win' ? 'Betwin369' : b), bookLast: LS.get('bookLast', 'bet365'), focus: LS.get('focus', true),
@@ -2275,7 +2379,7 @@ function viewStato() {
           ${x.clv ? `<div class="calg calh"><span>CLV</span><span>N</span><span></span><span>Pro / contro</span><span></span></div>
             <div class="calg"><span class="calm">Linea mossa${x.clv.under ? ` <small class="muted">(${x.clv.under} U)</small>` : ''}</span><span class="mono">${x.clv.n}</span><span></span><span class="mono"><span style="color:var(--good)">${pct(x.clv.pro)}</span> / <span style="color:var(--bad2)">${pct(x.clv.contro)}</span></span><span></span></div>` : ''}`).join('') +
           `<p class="note" style="margin-top:6px">Linea e quota vere (l'ultima prima del via) e proiezione di quel momento, confrontate con il risultato. «Con valore» = le giocate che l'app avrebbe segnalato (valore ≥ 5% con la quota mediana): rendimento puntando 1 € su ognuna, con la quota mediana dei bookmaker (la più vicina a quella che prendi), con la migliore e con bet365 se c'è. Se resta positivo con la mediana è un buon segno; servono almeno 100-200 giocate. «CLV»: per le giocate con valore alla prima linea vista, quante volte prima del via la linea si è mossa dalla parte del modello (salita per un Over, scesa per un Under, oppure stessa linea ma probabilità di quel lato aumentata): se il mercato si muove spesso verso il modello, il valore è vero. Bastano poche decine di giocate.</p>`; })()}`;
-  return header('Stato dati', 'Copertura e affidabilità', '#/partite') + `</header><main>${themeCard()}
+  return header('Stato dati', 'Copertura e affidabilità', '#/partite') + `</header><main>${accountCard()}${themeCard()}
     ${booksCard()}
     <div class="card" style="gap:8px"><div class="row between"><h2 style="margin:0">Modalità focus</h2><button class="chip ${S.focus ? 'on' : ''}" data-act="focus">${S.focus ? 'Attiva' : 'Spenta'}</button></div>
       <p class="note" style="margin:0">${S.focus ? 'Valore, Oggi e Chicche solo per <b>NBA, Eurolega e NFL</b> (NFL solo quando il modello pesa almeno il 15% sul mercato: adesso ' + (mktOnly('nfl') ? 'no' : 'sì') + '). Gli altri sport si consultano ma senza giocate consigliate. Gli avvisi Telegram seguono la stessa regola.' : 'Valore su tutti gli sport (gli avvisi Telegram restano solo su NBA, Eurolega e NFL).'}</p></div>
@@ -4102,6 +4206,7 @@ function bkPlan() {
 function bkBackup() {
   return `<div class="card"><h2>Backup</h2><p class="note">Piano e registro sono salvati su questo dispositivo e restano tra una sessione e l'altra. Esporta un file di backup ogni tanto, o per spostarli su un altro telefono o PC.</p>
       <div class="row"><button class="btn ghost small" data-act="export">Esporta</button><label class="btn ghost small" style="cursor:pointer">Importa<input type="file" accept="application/json" data-act="import" hidden></label></div></div>
+    ${accountCard()}
     ${S.locked ? '<button class="btn ghost" data-act="logout">Esci (dimentica il codice)</button>' : ''}`;
 }
 /** Modulo per una giocata (nuova o da modificare) */
@@ -4623,6 +4728,10 @@ function handle(act, el) {
     case 'tmHA': S.tmHA = v; break;
     case 'tmLine': { const cur = document.querySelector('[data-act=tmLine] + .mono'); const L = cur ? parseFloat(cur.textContent.replace('linea ', '')) : 0.5; S.tmLine = Math.max(0.5, L + Number(v)); S.tmLineK = S.tmStat || 'sot'; break; }
     case 'gDaySel': S.gDaySel = v; S.limit = 0; break;
+    case 'sbIn': sbLogin(false); return;
+    case 'sbUp': sbLogin(true); return;
+    case 'sbNow': SB.st = '…'; render(); sbPush().then(() => sbPull(false)).then(render); return;
+    case 'sbOut': if (sbSess()) sbPush().finally(() => { sbSetSess(null); localStorage.removeItem('valore.sbT'); SB.st = ''; render(); toast('Uscito: i dati restano su questo dispositivo'); }); return;
     case 'gameAll': { S.game = ''; S.pinG = {}; LS.set('pinG', {}); S.limit = 0; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); S.ver = (S.ver || 0) + 1; break; }
     case 'pinG': { if (S.game) { S.game = ''; if (location.hash.includes('g=')) history.replaceState(null, '', '#/giocatori'); } const P = pinned(); if (P[v]) delete P[v]; else P[v] = el.dataset.t || new Date().toISOString(); S.pinG = P; LS.set('pinG', P); S.ver = (S.ver || 0) + 1; break; }
     case 'onlyPin': S.onlyPin = !S.onlyPin; S.limit = 0; break;
