@@ -131,7 +131,8 @@
   "focus": ["nba", "eul", "nfl"],
   "tg_news": ["nba_injurynews"],
   "assenze_v2": false,
-  "my_books": ["bet365", "Betwin369", "Sisal"],
+  "my_books": ["bet365", "Betwin360", "Sisal"],
+  "supabase_url": "https://rnxysdgjfqxaheqhjpne.supabase.co",
   "liste": {
     "nera": [
       "Kevin Porter Jr."

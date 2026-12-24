@@ -142,7 +142,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                 for side, q, pm_s, imp in sides:
                     if CAL.get(sp):
                         from .linearch import cal_apply
-                        pm_s = cal_apply(pm_s, CAL[sp])
+                        po_ = cal_apply(pm, CAL[sp], mk)  # correzione sull'Over (come e' stimata), poi il lato
+                        pm_s = po_ if side == "over" else 1 - po_
                     w_ = float(MW.get(sp, 0.5))
                     pb = w_ * pm_s + (1 - w_) * imp
                     e = pb * q - 1

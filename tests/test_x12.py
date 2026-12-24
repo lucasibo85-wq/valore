@@ -55,7 +55,7 @@ def main():
     app2 = {"soccer": {"matches": [dict(app["soccer"]["matches"][0], p1=0.62, px=0.21, p2=0.17,
                                         odds=[2.30, 3.8, 4.0, "x", 0.50, 0.26, 0.24, "x", "x", "x", "Pinnacle", 8, 1.95, 3.5, 3.7, 1.90, 3.4, 3.6,
                                               {"Sisal": [2.00, 3.4, 3.6], "Snai": [2.10, 3.3, 3.5]}])]}}
-    notify.MY_BOOKS = ("bet365", "Betwin369", "Sisal")
+    notify.MY_BOOKS = ("bet365", "Betwin360", "Sisal")
     try:
         c = notify.candidates(app2, now)
         pb = 0.5 * 0.62 + 0.5 * 0.50

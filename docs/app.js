@@ -356,7 +356,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setTimeout(() => { if (sbSess()) sbPull(false); }, 1500);
 const S = {
   data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false, onlyUp: false, pinG: LS.get('pinG', {}), gDaySel: '', onlyPin: false,
-  books: (LS.get('books', ['bet365', 'Betwin369', 'Sisal']) || []).map(b => b === 'bet360win' ? 'Betwin369' : b), bookLast: LS.get('bookLast', 'bet365'), focus: LS.get('focus', true),
+  books: (LS.get('books', ['bet365', 'Betwin360', 'Sisal']) || []).map(b => /^(bet360win|betwin369)$/i.test(b) ? 'Betwin360' : b), bookLast: (b => /^betwin369$/i.test(b) ? 'Betwin360' : b)(LS.get('bookLast', 'bet365')), focus: LS.get('focus', true),
   sport: LS.get('sport', 'nba'),
   myLg: LS.get('myLg', []),
   compact: LS.get('compact', false),
@@ -599,7 +599,7 @@ const rawPlayers = sport => (S.data && S.data[sport] && S.data[sport].players) |
 const players = sport => memo('players|' + sport, () => { const ok = new Set(gamesList(sport).map(g => g.id)); return rawPlayers(sport).filter(p => ok.has(p.g)); });
 const findPlayer = (sport, id, g) => rawPlayers(sport).find(p => p.id === id && (!g || p.g === g));
 const oddsKey = (sport, p, m) => sport + '|' + p.id + '|' + p.g + '|' + m;
-/** I miei bookmaker: confronto dei nomi senza maiuscole, spazi e punteggiatura ("Betwin369" = "betwin 369") */
+/** I miei bookmaker: confronto dei nomi senza maiuscole, spazi e punteggiatura ("Betwin360" = "betwin 360") */
 const bn = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const sameBook = (a, b) => { const x = bn(a), y = bn(b); return !!x && !!y && (x === y || (x.length >= 4 && y.includes(x)) || (y.length >= 4 && x.includes(y))); };
 const mineBook = name => (S.books || []).some(b => sameBook(b, name));
@@ -611,7 +611,7 @@ function bestMine(per, i) {
 }
 /** I miei bookmaker che il fornitore delle quote manda davvero (S.data.books: nome -> [italiano, fornitori]) */
 const bookInData = b => Object.keys(S.data.books || {}).find(n => sameBook(b, n)) || null;
-const ALL_BOOKS = ['bet365', 'Betwin369', 'Sisal', 'Snai', 'Eurobet', 'Goldbet', 'Lottomatica', 'William Hill', 'Betflag', 'Planetwin365', 'Better', 'StarCasinò'];
+const ALL_BOOKS = ['bet365', 'Betwin360', 'Sisal', 'Snai', 'Eurobet', 'Goldbet', 'Lottomatica', 'William Hill', 'Betflag', 'Planetwin365', 'Better', 'StarCasinò'];
 /** Impostazioni: i miei bookmaker, con quali arrivano davvero dal fornitore delle quote */
 function booksCard() {
   const data = S.data.books || {};
@@ -726,24 +726,49 @@ function statoVerifica() {
       <div class="list-row"><span>Stimata su</span><span class="mono small">${ct.n_train} linee fino al ${esc(fmtDate(ct.dal))}</span></div>
       <div class="list-row"><span>Provata su</span><span class="mono small">${ct.n_test} linee dopo</span></div>
       <div class="list-row"><span>Errore (log-loss) senza → con</span><b class="mono" style="color:${ct.ll_cal < ct.ll_raw ? 'var(--good)' : 'var(--bad2)'}">${ct.ll_raw.toFixed(4)} → ${ct.ll_cal.toFixed(4)}</b></div>
+      ${ct.ll_pm != null ? `<div class="list-row"><span>Correzione unica / per mercato</span><span class="mono small">${ct.ll_glob.toFixed(4)} / ${ct.ll_pm.toFixed(4)} → <b>${ct.pm ? 'per mercato' : 'unica'}</b></span></div>
+      ${ct.pm ? `<div class="small muted">Quanto conta il modello per mercato (1 = tutto, 0 = niente): ${Object.entries(ct.pm).filter(([k]) => k !== '_').sort((x, y) => y[1][1] - x[1][1]).map(([k, v]) => `${esc(mkLabel('nba', k))} ${v[1].toFixed(2)}`).join(' · ')}</div>` : ''}` : ''}
       <div class="small muted">Previsto → uscito, senza: ${band(ct.b_raw)}</div><div class="small muted">con: ${band(ct.b_cal)}</div>
-      <div class="list-row"><span>Peso del modello sul mercato (con la correzione)</span><b class="mono">${Math.round(ct.w_cal * 100)}%</b></div>
-      <div class="list-row"><span>Stato</span><b>${ct.ok ? 'attiva' + (ct.w_cal < MIN_W ? ' · peso sotto il 15%: niente giocate NBA' : '') : 'non attiva: non migliora'}</b></div>
+      <div class="list-row"><span>Peso del modello sul mercato (con la correzione, sul periodo di prova)</span><b class="mono">${Math.round(Math.min(ct.w_cal, ct.w_test_cal) * 100)}%</b></div>
+      <div class="list-row"><span>Stato</span><b>${ct.ok ? 'attiva' + (Math.min(ct.w_cal, ct.w_test_cal) < MIN_W ? ' · peso sotto il 15%: niente giocate NBA' : '') : 'non attiva: non migliora'}</b></div>
       <p class="note" style="margin:0">Il modello era troppo sicuro (le probabilità estreme uscivano meno del previsto). La correzione si stima sulle linee vere più vecchie e si prova su quelle dopo; se migliora si usa, e il peso rispetto al mercato si ricalcola con le probabilità corrette. Si rifà a ogni aggiornamento.</p></div>`;
   }
+  const mi = bt.minuti;
+  if (mi && mi.casi) {
+    const CN = { spread: 'Partita a senso unico (handicap ±8 o più)', b2b: 'Back-to-back', rientri: 'Rientri dopo 3+ partite saltate' };
+    const TN = { titolari: 'Titolari (28+ min)', riserve: 'Riserve', p1: '1ª partita', p2: '2ª partita', p3: '3ª partita' };
+    out += `<div class="card" style="gap:4px"><h2 style="margin:0">⏱️ Minuti NBA: tre casi</h2>
+      <div class="small muted">Stimati su ${mi.n_train} partite-giocatore fino al ${esc(fmtDate(mi.dal))}, provati su ${mi.n_test} dopo</div>
+      ${Object.entries(mi.casi).map(([c, T]) => `<div class="kicker" style="margin-top:8px">${CN[c] || c}</div>${Object.entries(T).map(([t, x]) => `<div class="list-row"><span>${TN[t] || t} <small class="muted">×${x.cur} → ×${x.k}</small></span><span class="mono small">errore ${x.e_cur.toFixed(2)} → <b style="color:${x.ok ? 'var(--good)' : 'var(--text2)'}">${x.e_fit.toFixed(2)}</b> ${x.ok ? '✓' : '·'}</span></div>`).join('') || '<div class="small muted">Troppo pochi casi</div>'}`).join('')}
+      <p class="note" style="margin:0">Per ogni caso: minuti giocati rispetto alla media recente del giocatore, stimati sul periodo vecchio («×prima → ×stimato») e provati sul periodo nuovo (errore medio in minuti con la regola di prima → con quella stimata). ✓ = sbaglia meno, si usa; · = non migliora, resta com'era. Per le partite a senso unico nello storico si usa il margine atteso dalle differenze punti delle due squadre (nell'app l'handicap del bookmaker).</p></div>`;
+  }
+  const us = bt.ustm || {};
+  const USN = { nba: 'NBA', nfl: 'NFL', eul: 'Eurolega', nhl: 'NHL', mlb: 'MLB' };
+  out += `<div class="card" style="gap:4px"><h2 style="margin:0">🏟️ Squadre USA: vincente, handicap, totali</h2>
+    ${Object.keys(us).length ? Object.entries(us).map(([sp, d]) => `<div class="kicker" style="margin-top:8px">${USN[sp] || sp}</div>
+      <div class="list-row"><span>Partite chiuse</span><b class="mono">${d.g} <small class="muted">(${d.n} mercati)</small></b></div>
+      <div class="list-row"><span>Peso del modello sul mercato</span><b class="mono">${Math.round(d.w * 100)}%</b></div>
+      ${d.dal ? `<div class="list-row"><span>Prova dal ${esc(fmtDate(d.dal))}: errore mercato → miscela</span><span class="mono small">${d.ll_test_mkt.toFixed(4)} → ${d.ll_test_w.toFixed(4)}</span></div>` : ''}
+      ${d.picks ? `<div class="list-row"><span>Con valore alla chiusura (${d.picks.n})</span><span class="mono" style="color:${col(d.picks.roi)}">${sg(d.picks.roi)}</span></div>` : ''}
+      <div class="list-row"><span>Stato</span><b>${d.g < 150 ? `in verifica (${d.g}/150): niente VALORE` : d.w < MIN_W ? 'il modello non batte il mercato: niente VALORE' : 'attivo'}</b></div>`).join('')
+      : '<p class="small muted" style="margin:0">Conteggio appena partito: le quote di chiusura si registrano da ora.</p>'}
+    <p class="note" style="margin:0">Il modello di squadra non era mai stato misurato: il «peso 0» della NFL riguardava solo i giocatori. Ora per ogni sport si registrano le quote di chiusura e si confrontano con i risultati; finché non ci sono 150 partite le giocate di squadra restano senza VALORE (solo informazione).</p></div>`;
   return out;
 }
 /** Correzione della sicurezza del modello (stimata dal motore sulle linee vere): p' = sigmoide(a + b * logit(p)) */
-function pCal(sport, p) {
-  const ab = (S.data.pcal || {})[sport];
+function pCal(sport, p, m) {
+  let ab = (S.data.pcal || {})[sport];
+  if (ab && !Array.isArray(ab)) ab = ab[m] || ab._;
   if (!ab || p == null || p <= 0 || p >= 1) return p;
   const z = ab[0] + ab[1] * Math.log(p / (1 - p));
   return 1 / (1 + Math.exp(-z));
 }
-function calP(sport, pp, fairSide) {
+/** Probabilita' del lato con la correzione (stimata sull'Over, per mercato se c'e') e la miscela con il mercato */
+function calP(sport, pp, fairSide, m, side) {
   const W = (S.data.mw || {})[sport];
   if (W == null || fairSide == null || !isFinite(fairSide) || fairSide <= 0 || fairSide >= 1) return null;
-  return W * pCal(sport, pp) + (1 - W) * fairSide;
+  const pc = side === 'under' ? 1 - pCal(sport, 1 - pp, m) : pCal(sport, pp, m);
+  return W * pc + (1 - W) * fairSide;
 }
 const evC = (pc, odds, push = 0) => Math.min(pc, 1 - push) * odds + push - 1;
 /** Sport in cui, sulle linee vere, il modello non aggiunge niente al mercato (peso < 15%): nessuna giocata consigliata.
@@ -770,7 +795,7 @@ function evaluateRaw(sport, p, m) {
   if (L.under && !noUnder(sport, m)) cands.push(['under', pr.under, L.under]);
   const fS = side => L.fair == null ? null : side === 'over' ? L.fair : 1 - L.fair;
   for (const [side, pp, o] of cands) {
-    const pc = calP(sport, pp, fS(side));
+    const pc = calP(sport, pp, fS(side), m, side);
     const e = pc != null ? evC(pc, o, pr.push) : ev(pp, o, pr.push);
     // Under NFL: sulle linee vere il modello era troppo sicuro sugli Under -> valore solo da +8%
     const ulow = sport === 'nfl' && side === 'under' && e > 0 && e < 0.08;
@@ -1067,6 +1092,7 @@ function viewFavs() {
   return header('Preferiti', favs.length ? favs.length + (favs.length === 1 ? ' giocata salvata' : ' giocate salvate') : 'Le giocate che ti ispirano',
     null, favs.length ? `<button class="chip" data-act="favClear" style="flex-shrink:0">Svuota</button>` : '') + `</header><main>
     ${favs.length ? body : `<div class="empty">Nessuna giocata salvata.<br>Tocca il cuore accanto a un mercato (giocatore o partita) per ritrovarlo qui. Quando la partita finisce, la giocata sparisce da sola.</div>`}
+    ${favs.length ? `<p class="small muted" style="margin:0 4px">${sbSess() ? '🔔 Se linea o quota mediana si muovono prima della partita ti arriva un messaggio su Telegram.' : '🔔 Accedi con l\'account (Stato → Account) per ricevere su Telegram un messaggio quando la linea di queste giocate si muove.'}</p>` : ''}
     ${favs.length ? '<p class="note">Probabilità e quote si aggiornano a ogni aggiornamento dei dati. Le giocate spariscono da sole quando la partita finisce.</p>' : ''}
     ${updatedLine()}</main>`;
 }
@@ -1733,9 +1759,20 @@ function usFair(m, k, q) {
   return pMkt(q);
 }
 const US_CAP = 0.12;
+/** Peso del modello di squadra USA rispetto al mercato: misurato dal motore (alle chiusure); null = ancora in verifica */
+const usW = m => { const sp = usSport(m), w = sp ? ((S.data || {}).mw || {})['tm_' + sp] : null; return w == null ? null : +w; };
+const usP = (m, k, p, q) => { const w = usW(m) ?? 0.5; return w * p + (1 - w) * usFair(m, k, q); };
+/** Perche' una giocata di squadra USA non e' VALORE (o '' se puo' esserlo) */
+function usWhy(m, k, p, q) {
+  if (!isUSk(m, k) || !q) return '';
+  const w = usW(m);
+  if (w == null) return 'modello di squadra in verifica';
+  if (w < MIN_W) return 'il modello non batte il mercato';
+  return tmE(m, k, p, q) > US_CAP ? 'da verificare: troppo lontano dal mercato' : '';
+}
 function tmE(m, k, p, q) {
   if (!q) return null;
-  if (isUSk(m, k)) return (0.5 * p + 0.5 * usFair(m, k, q)) * q - 1;
+  if (isUSk(m, k)) return usP(m, k, p, q) * q - 1;
   if (!is12(m, k)) return ev(p, q);
   const f = fair12(m);
   if (!f) return ev(p, q);
@@ -1743,7 +1780,7 @@ function tmE(m, k, p, q) {
   return (w * p + (1 - w) * f[X12I[k]]) * q - 1;
 }
 /** 1X2 da verificare: EV oltre il tetto, oppure peso del modello sotto il 15% (il mercato sa gia' tutto) */
-const chk12 = (m, k, q, p) => (is12(m, k) && !!q && (tmE(m, k, p, q) > cap12() || w12() < MIN_W)) || (isUSk(m, k) && !!q && tmE(m, k, p, q) > US_CAP);
+const chk12 = (m, k, q, p) => (is12(m, k) && !!q && (tmE(m, k, p, q) > cap12() || w12() < MIN_W)) || (isUSk(m, k) && !!usWhy(m, k, p, q));
 const tmVal = (m, k, p, q) => !!q && !xlBlock(m, k) && !chk12(m, k, q, p) && tmE(m, k, p, q) > 0 && playable(p, q);
 function matchValue(m) {
   if (m.unrel) return { best: null, side: null }; // stima non affidabile: nessun valore, nemmeno con quote scritte a mano
@@ -2468,7 +2505,7 @@ function marketRows(sport, m, rows, odds) {
       label: sport === 'tennis' ? label : `${label} (${m.a} @ ${m.h})`, ctx: sport === 'tennis' ? `${m.tour} · ${m.p1} – ${m.p2}` : `${SPORT_LABEL[sport]} · ${m.an} @ ${m.hn}` };
     return `<div style="display:grid;grid-template-columns:30px minmax(0,1.6fr) 0.7fr 0.9fr 44px;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)">${favBtn(fs, 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)}${isUSk(m, k) && q ? ` · con il mercato ${pct(0.5 * p + 0.5 * usFair(m, k, q), 1)}` : ''} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${chk ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · da verificare: troppo lontano dal mercato</b>` : evTag(p, q, e)}</span></div>
+        <span class="tiny muted">${pct(p, 1)}${isUSk(m, k) && q ? ` · con il mercato ${pct(usP(m, k, p, q), 1)}` : ''} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${chk ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${usWhy(m, k, p, q) || 'da verificare: troppo lontano dal mercato'}</b>` : evTag(p, q, e)}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:${q && tmVal(m, k, p, q) ? 'var(--accent)' : 'var(--model)'}"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-sp="${sport}" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}"
         style="height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font:700 14px var(--mono);width:100%;color:var(--text)">
@@ -3546,7 +3583,7 @@ function viewPlayer(sport, id, g, mq) {
   const hitsO = vals.filter(v => v > e.line).length;
   const bern = BERNOULLI.has(m);
   const fOk = e.fair != null;
-  const pcO = fOk ? calP(sport, e.pOver, e.fair) : null, pcU = fOk ? calP(sport, e.pUnder, 1 - e.fair) : null;
+  const pcO = fOk ? calP(sport, e.pOver, e.fair, m, 'over') : null, pcU = fOk ? calP(sport, e.pUnder, 1 - e.fair, m, 'under') : null;
   const kO = e.over ? (pcO != null ? kellyC(pcO, e.over, e.push) : kelly(e.pOver, e.over, e.push)) * S.kellyFrac : 0;
   const kU = e.under ? (pcU != null ? kellyC(pcU, e.under, e.push) : kelly(e.pUnder, e.under, e.push)) * S.kellyFrac : 0;
   const evO = e.over ? (pcO != null ? evC(pcO, e.over, e.push) : ev(e.pOver, e.over, e.push)) : null;
@@ -4532,6 +4569,7 @@ function viewRoi() { return viewBankroll(); }
 /** Registro delle giocate fatte: nome evento, singola o multipla, quota totale, puntata (facoltativa) e esito.
     Resta salvato su questo telefono (memoria del browser); «Esporta» ne fa una copia. */
 S.bk = LS.get('bk2', []);
+for (const b of S.bk) if (/^betwin369$/i.test(b.bk || '')) b.bk = 'Betwin360';
 S.bkUnit = LS.get('bkUnit', null);
 S.bkUDef = LS.get('bkUDef', 1);
 S.bkNew = S.bkNew || { t: 'singola' };
@@ -4582,10 +4620,25 @@ function bkLegs(b) {
   if (!legs.length || (b.t !== 'multipla' && legs.length > 1)) return null;
   return legs;
 }
+/** Linea di chiusura delle singole sui giocatori (dal motore, ultimi 7 giorni): b.cv = [linea, quota mediana, +1 a favore / 0 / -1 contro] */
+function bkClv(b) {
+  if (b.cv || !b.lg || b.lg.length !== 1 || !(+b.q > 1)) return false;
+  const l = b.lg[0], g = ((S.results || {})[l.sport] || {})[l.g];
+  const c = g && g.cl && g.cl[String(l.pid)] && g.cl[String(l.pid)][l.m];
+  if (!c) return false;
+  const over = l.side !== 'under', L1 = +c[0], q1 = +(over ? c[1] : c[2]) || null, q = +b.q;
+  let v;
+  if (L1 !== +l.line) v = (L1 > +l.line) === over ? 1 : -1;
+  else if (q1) v = q > q1 * 1.01 ? 1 : q < q1 * 0.99 ? -1 : 0;
+  else return false;
+  b.cv = [L1, q1, v];
+  return true;
+}
 /** Chiude da sola le giocate aperte quando i risultati sono arrivati. Ritorna quante ne ha chiuse. */
 function bkSettle() {
   if (!S.results || !S.bk) return 0;
   let n = 0;
+  for (const b of S.bk) if (b.lg) bkClv(b);
   for (const b of S.bk) {
     if (b.r && b.r !== 'aperta') continue;
     const legs = bkLegs(b);
@@ -4596,6 +4649,7 @@ function bkSettle() {
     else if (out.every(([o]) => o && o !== 'pending')) b.r = out.every(([o]) => o === 'void') ? 'rimborso' : 'vinta';
     else continue;
     b.auto = out.map(([o, v]) => (v != null ? v : o === 'void' ? 'annullata' : '?')).join(' · ');
+    bkClv(b);
     n++;
   }
   bkSave();
@@ -4614,6 +4668,42 @@ const bkU = b => (b.r === 'vinta' ? Number(b.q) - 1 : b.r === 'persa' ? -1 : 0) 
 const fmtU = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(Math.abs(x) < 10 ? 2 : 1) + ' u';
 const fmtUE = x => fmtU(x) + (S.bkUnit > 0 ? ` <small class="muted">(${x >= 0 ? '+' : '−'}${eur(Math.abs(x) * S.bkUnit)})</small>` : '');
 const BK_UQ = [0.1, 0.25, 0.5, 1, 2];
+/** Le tue statistiche: rendimento per fascia di quota, singola/multipla, sito, over/under, puntata e mese; CLV delle singole */
+function bkStats(closed) {
+  const C = closed.filter(b => +b.q > 1);
+  if (C.length < 3) return '';
+  const grp = (keyf, order) => {
+    const g = {};
+    for (const b of C) { const k = keyf(b); if (k) (g[k] = g[k] || []).push(b); }
+    const ks = Object.keys(g);
+    return (order ? order.filter(k => g[k]) : ks.sort((a, b) => g[b].length - g[a].length)).map(k => [k, g[k]]);
+  };
+  const row = (lab, rows) => {
+    const st = rows.filter(b => b.r !== 'rimborso'), u = st.reduce((a, b) => a + bkU(b), 0), tu = st.reduce((a, b) => a + bkUnits(b), 0);
+    const w = rows.filter(b => b.r === 'vinta').length, l = rows.filter(b => b.r === 'persa').length;
+    const roi = tu ? u / tu : null;
+    return `<div class="list-row"><span>${esc(lab)} <small class="muted">${w}-${l}</small></span><span class="mono small"><b style="color:${u >= 0 ? 'var(--good)' : 'var(--bad2)'}">${fmtU(u)}</b>${roi != null ? ` · ${roi >= 0 ? '+' : '−'}${Math.abs(Math.round(roi * 100))}%` : ''}</span></div>`;
+  };
+  const sec = (title, list) => list.length > 1 ? `<div class="kicker" style="margin-top:8px">${title}</div>${list.map(([k, r]) => row(k, r)).join('')}` : '';
+  const QB = ['meno di 1.60', '1.60 – 1.99', '2.00 – 2.99', '3.00 – 4.99', '5.00 e più'];
+  const qb = b => { const q = +b.q; return q < 1.6 ? QB[0] : q < 2 ? QB[1] : q < 3 ? QB[2] : q < 5 ? QB[3] : QB[4]; };
+  const UB = ['fino a 0.5 u', 'da 0.5 a 1 u', 'oltre 1 u'];
+  const ub = b => { const u = bkUnits(b); return u < 0.5 ? UB[0] : u <= 1 ? UB[1] : UB[2]; };
+  const side = b => b.t === 'multipla' ? '' : (b.lg && b.lg.length === 1) ? (b.lg[0].side === 'under' ? 'Under' : 'Over') : /\bunder\b/i.test(b.n || '') ? 'Under' : /\bover\b/i.test(b.n || '') ? 'Over' : '';
+  const MN = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+  const mon = b => b.d ? MN[+b.d.slice(5, 7) - 1] + ' ' + b.d.slice(0, 4) : '';
+  const months = grp(mon); months.sort((a, b) => (b[1][0].d || '').localeCompare(a[1][0].d || ''));
+  const cv = C.filter(b => b.cv);
+  const pro = cv.filter(b => b.cv[2] > 0).length, con = cv.filter(b => b.cv[2] < 0).length;
+  const clv = cv.length ? `<div class="kicker" style="margin-top:8px">Linea di chiusura (singole sui giocatori)</div>
+    <div class="list-row"><span>Giocate misurate</span><b class="mono">${cv.length}</b></div>
+    <div class="list-row"><span>Mercato andato dalla tua parte</span><span class="mono small"><b style="color:var(--good)">${Math.round(pro / cv.length * 100)}%</b> · contro <b style="color:var(--bad2)">${Math.round(con / cv.length * 100)}%</b></span></div>` : '';
+  return `<div class="card" style="gap:4px"><h2 style="margin:0">📊 Le tue statistiche</h2>
+    ${sec('Per quota', grp(qb, QB))}${sec('Singole e multiple', grp(b => b.t === 'multipla' ? 'Multiple' : 'Singole', ['Singole', 'Multiple']))}
+    ${sec('Over e under', grp(side, ['Over', 'Under']))}${sec('Per sito', grp(b => b.bk || ''))}${sec('Per puntata', grp(ub, UB))}
+    ${sec('Per mese', months.slice(0, 6))}${clv}
+    <p class="note" style="margin:0">Solo giocate chiuse. Accanto al profitto in unità c'è il rendimento (profitto ÷ unità giocate). Linea di chiusura: confronto tra la tua linea e quota e l'ultima linea prima del via (quota mediana dei bookmaker). Se il mercato va spesso dalla tua parte, scegli bene anche quando i risultati non girano: con poche giocate il profitto dipende molto dalla fortuna, la linea di chiusura molto meno. Si misura solo sulle singole che l'app riconosce (giocatore, over/under, linea, mercato).</p></div>`;
+}
 function viewBank() {
   const B = S.bk;
   const closed = B.filter(b => b.r && b.r !== 'aperta');
@@ -4672,7 +4762,7 @@ function viewBank() {
       <div class="row" style="gap:8px;align-items:center"><span class="small muted">Unità</span><input class="myq" style="width:64px" inputmode="decimal" aria-label="Unità giocate" data-act="bkUedit" data-id="${esc(b.id)}" value="${+bkUnits(b).toFixed(3)}">
         <span class="small muted">${S.bkUnit > 0 ? eur(bkUnits(b) * S.bkUnit) : ''}</span>${b.r !== 'aperta' && b.r ? `<span class="small mono" style="margin-left:auto;color:${bkU(b) >= 0 ? 'var(--good)' : 'var(--bad2)'}">${fmtUE(bkU(b))}</span>` : ''}</div>
       <div class="seg" style="display:grid;grid-template-columns:repeat(3,1fr)">${BK_RES.map(([k, l]) => `<button class="${b.r === k ? 'on bk-' + k : ''}" data-act="bkRes" data-id="${esc(b.id)}" data-v="${k}">${l}</button>`).join('')}</div></div>`).join('');
-  return header('Bankroll', 'Le tue giocate') + `</header><main>${form}${sum}${scard}${qcard}${list || '<div class="empty">Nessuna giocata registrata.</div>'}
+  return header('Bankroll', 'Le tue giocate') + `</header><main>${form}${sum}${bkStats(closed)}${scard}${qcard}${list || '<div class="empty">Nessuna giocata registrata.</div>'}
     <a class="btn ghost small" href="#/stato">I miei bookmaker (impostazioni)</a>
     ${B.length ? '<button class="btn ghost small" data-act="bkExport">Esporta (copia di sicurezza)</button>' : ''}</main>`;
 }
@@ -4753,7 +4843,7 @@ function handle(act, el) {
       const fs = e.fair != null ? (side === 'under' ? 1 - e.fair : e.fair) : null;
       S.bk.push({ id: Date.now().toString(36), d: todayStr(), n: `${c.p.n} ${sideTxt(c.m, side, e.line)} ${mkLabel(c.sport, c.m).toLowerCase()}`, t: 'singola', q: +q,
         s: null, r: 'aperta', sp: c.sport, mk: c.m, bk: e.mine ? (S.manual[oddsKey(c.sport, c.p, c.m)] || {}).book || (e.src === 'bet365' ? 'bet365' : '') : '',
-        med: side === 'under' ? e.medU || null : e.med || null, p: calP(c.sport, pm, fs) ?? pm,
+        med: side === 'under' ? e.medU || null : e.med || null, p: calP(c.sport, pm, fs, c.m, side) ?? pm,
         lg: [{ sport: c.sport, g: c.p.g, pid: String(c.p.id), m: c.m, side, line: e.line }], u: S.bkUDef || 1 });
       bkSave(); toast('Aggiunta al Bankroll'); return;
     }

@@ -36,7 +36,7 @@ def main():
     check(r["per"]["Sisal"] == [1.85, 1.95], "Sisal: over 1.85, under 1.95")
     check(r["med"] == 1.9, "mediana over 1.90 (%s)" % r["med"])
     check({"Bet365", "Sisal", "Snai", "DraftKings", "FanDuel"} <= set(odds.SEEN), "bookmaker visti registrati (anche quelli non italiani)")
-    check(odds.is_it("Betwin369") and odds.is_it("bet360win") and odds.is_it("William Hill IT") and not odds.is_it("DraftKings"), "riconoscimento nomi")
+    check(odds.is_it("Betwin360") and odds.is_it("Betwin369") and odds.is_it("bet360win") and odds.is_it("William Hill IT") and not odds.is_it("DraftKings"), "riconoscimento nomi")
     # calcio 1X2 (The Odds API)
     ev = {"home_team": "A", "away_team": "B", "commence_time": "", "bookmakers": [
         {"key": k, "title": t, "markets": [{"key": "h2h", "outcomes": [{"name": "A", "price": a}, {"name": "Draw", "price": d}, {"name": "B", "price": b}]}]}

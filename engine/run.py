@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 
-from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly, x12, tgnews, assenze
+from . import backtest, calib, espn, euroleague, gamelog, linearch, liste, models, net, notify, odds, photos, propline, props, secure, store, swift, teamus, tennis, track, weekly, x12, tgnews, assenze, usteam, minuti, follow
 
 ROOT = store.ROOT
 OUT_DIR = os.environ.get("VALORE_OUT") or os.path.join(ROOT, "docs", "data")
@@ -525,6 +525,17 @@ def main():
                 bt_a["partite"], bt_a["vecchio"]["min"], bt_a["nuovo"]["min"], bt_a["vecchio"]["pra"], bt_a["nuovo"]["pra"]))
     if state.get("assenze_bt"):
         app.setdefault("bt", {})["assenze"] = dict(state["assenze_bt"]["r"], attivo=1 if ASSENZE_V2 else 0)
+    # minuti in tre casi (senso unico, back-to-back, rientri): stimati sul periodo vecchio, provati su quello nuovo
+    global MINF
+    if nba_logs and state.get("minuti_bt", {}).get("d") != iso(today):
+        bt_m = safe("prova minuti", minuti.backtest, nba_logs, matches)
+        if bt_m:
+            state["minuti_bt"] = {"d": iso(today), "r": bt_m}
+    if state.get("minuti_bt"):
+        MINF = minuti.factors(state["minuti_bt"]["r"])
+        app.setdefault("bt", {})["minuti"] = dict(state["minuti_bt"]["r"], usati=MINF)
+        log("Minuti NBA: senso unico %+.1f titolari x%.3f riserve x%.3f, back-to-back x%.3f/x%.3f, rientri %.2f/%.2f/%.2f" % (
+            MINF["spread_thr"], MINF["spread_hi"], MINF["spread_lo"], MINF["b2b_hi"], MINF["b2b_lo"], MINF["ramp0"], MINF["ramp1"], MINF["ramp2"]))
     if cfg["nba"].get("enabled"):
         safe("NBA", build_nba, app, nba_logs, upcoming, previews, teams, today, odds_cache, hist, calib_factors(state, "nba"), matches,
              store.read_json("lines_hist.json", {}), rosters=rosters)
@@ -595,6 +606,8 @@ def main():
     if tg_found:
         safe("notizie Telegram (rientri)", tgnews.back_in, tg_found, espn_inj, state, now, teams, log)
     safe("avvisi Telegram", notify.run, app, state, now, log)
+    # preferiti (❤️) di tutti gli account: avviso quando la linea o la quota si muove
+    safe("preferiti: linea mossa", follow.run, app, state, now, cfg.get("supabase_url", ""), log)
     if "nfl" in us_logs and us_logs["nfl"]:
         bt = safe("controllo NFL", backtest.nfl, us_logs["nfl"], today)
         if bt:
@@ -638,6 +651,9 @@ def main():
     safe("riepilogo", pregame_snapshots, app, now)
     # linee vere dei bookmaker con la proiezione di quel momento: dopo le partite, il controllo che conta davvero
     arch = safe("archivio linee", linearch.snapshot, app, now)
+    if arch and results:
+        # linee di chiusura delle partite gia' iniziate (ultimi 7 giorni): la Bankroll misura il CLV delle tue giocate
+        safe("chiusure per la bankroll", linearch.closing_to_results, arch, results, now)
     if arch:
         real = safe("controllo linee vere", linearch.evaluate, arch, dict(ev_logs), 0.05, state.get("mkt_w"))
         if real:
@@ -651,10 +667,11 @@ def main():
                 if ct and ct.get("ok"):
                     # correzione stimata sul periodo vecchio e migliore su quello nuovo: si usa, e il peso rispetto al
                     # mercato e' quello ricalcolato con le probabilita' corrette
-                    pcal[sp_] = [ct["a"], ct["b"]]
-                    mw[sp_] = ct["w_cal"]
-                    log("Linee vere %s: correzione modello a=%.3f b=%.3f (errore %.4f -> %.4f sul periodo di prova), peso %.2f" % (
-                        sp_.upper(), ct["a"], ct["b"], ct["ll_raw"], ct["ll_cal"], ct["w_cal"]))
+                    pcal[sp_] = ct["pm"] or [ct["a"], ct["b"]]
+                    # peso prudente: non oltre quello che regge sul periodo di prova (su tutto il periodo verrebbe gonfiato)
+                    mw[sp_] = min(ct["w_cal"], ct["w_test_cal"])
+                    log("Linee vere %s: correzione modello %s a=%.3f b=%.3f (errore %.4f -> %.4f sul periodo di prova), peso %.2f" % (
+                        sp_.upper(), "per mercato" if ct.get("pm") else "generale", ct["a"], ct["b"], ct["ll_raw"], ct["ll_cal"], ct["w_cal"]))
                 elif wf and wf["n"] >= 300:
                     pcal.pop(sp_, None)
                     mw[sp_] = wf["w"]
@@ -668,6 +685,8 @@ def main():
                     (", CLV %d: a favore %.0f%%, contro %.0f%%" % (x["clv"]["n"], x["clv"]["pro"] * 100, x["clv"]["contro"] * 100)) if "clv" in x else ""))
     # calcio 1X2: peso del modello rispetto al mercato (quote di chiusura e risultati)
     safe("calcio 1X2 mercato", x12.update, app, state, now, matches, log)
+    # squadre USA (vincente, handicap, totali): peso del modello rispetto al mercato; finche' non e' misurato niente valore
+    safe("squadre USA mercato", usteam.update, app, state, now, matches, log)
     app["books"] = {k: [v.get("it", 0), v.get("src", [])] for k, v in store.read_json("books_seen.json", {}).items()}
     diag["errors"] = ERRORS
     app["errors"] = ERRORS
@@ -1143,7 +1162,16 @@ def name_key(n):
 AVAIL = (("out", 0.0), ("doubtful", 0.25), ("questionable", 0.5), ("day-to-day", 0.75), ("game time", 0.6), ("probable", 0.9))
 
 
-RAMP = {0: 0.72, 1: 0.82, 2: 0.9}  # minuti dopo un infortunio: quota dei minuti di prima, per partite gia' giocate dal rientro
+MINF = dict(minuti.ATTUALE)  # fattori dei minuti (engine/minuti.py: si aggiornano con la prova giornaliera)
+
+
+class _Ramp(dict):
+    """Minuti dopo un infortunio: quota dei minuti di prima, per partite gia' giocate dal rientro (da MINF)."""
+    def __getitem__(self, n):
+        return MINF["ramp%d" % n]
+
+
+RAMP = _Ramp()
 
 
 def return_ramp(games, tg, missed_now, today, season_start=None):
@@ -1493,15 +1521,15 @@ def build_nba(app, logs, upcoming, previews, teams, today, odds_cache, hist, cal
                     notes_team.append("Minuti e palloni degli assenti per ruolo (%s)" % note_)
             for c in cands:
                 c["exp2"] = max(4.0, c["exp"] + c.get("add", 0.0))
-                if b2b and c["exp2"] >= 28:
-                    c["exp2"] *= 0.97
-                if spread is not None and abs(spread) >= 10:
-                    c["exp2"] *= 0.96 if c["exp2"] >= 28 else 1.04
+                if b2b:
+                    c["exp2"] *= MINF["b2b_hi"] if c["exp2"] >= 28 else MINF["b2b_lo"]
+                if spread is not None and abs(spread) >= MINF["spread_thr"]:
+                    c["exp2"] *= MINF["spread_hi"] if c["exp2"] >= 28 else MINF["spread_lo"]
             if missing:
                 notes_team.append("Assenti: " + ", ".join("%s (%.0f min)" % (n, m_) for n, m_, _ in sorted(missing, key=lambda x: -x[1])[:4]))
             if b2b:
                 notes_team.append("Back-to-back (ha giocato ieri)")
-            if spread is not None and abs(spread) >= 10:
+            if spread is not None and abs(spread) >= MINF["spread_thr"]:
                 notes_team.append("Handicap %+.1f: rischio partita a senso unico, titolari un po' meno minuti" % spread)
             # --- proiezioni individuali
             for c in cands:

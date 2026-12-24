@@ -168,7 +168,7 @@ def plays(app, new_out, snap, teams, hist=None):
                     pm = models.prob_over(float(row[0]), mu, r)
                     if notify.CAL.get("nba"):
                         from .linearch import cal_apply
-                        pm = cal_apply(pm, notify.CAL["nba"])
+                        pm = cal_apply(pm, notify.CAL["nba"], mk)
                     w_ = float(notify.MW.get("nba", 0.5))
                     pb = w_ * pm + (1 - w_) * fair
                     e = pb * q - 1

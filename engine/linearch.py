@@ -60,6 +60,30 @@ def snapshot(app, now):
     return arch
 
 
+def closing_to_results(arch, results, now, days=7):
+    """results[sp][gid]["cl"][pid][m] = [linea, over mediana, under mediana] all'ultima fotografia prima del via."""
+    t_now = now.strftime("%Y-%m-%dT%H:%M")
+    lo = (now - dt.timedelta(days=days)).strftime("%Y-%m-%d")
+    n = 0
+    for gid, g in arch.items():
+        sp, t = g.get("s"), g.get("t", "")
+        if not (lo <= t <= t_now) or sp not in results or gid not in results[sp]:
+            continue
+        cl = {}
+        for pid, ms in (g.get("p") or {}).items():
+            row = {}
+            for m, v in ms.items():
+                med = v[6] if len(v) > 6 and v[6] else v[1]
+                med_u = v[8] if len(v) > 8 and v[8] else v[2]
+                row[m] = [v[0], med, med_u]
+            if row:
+                cl[pid] = row
+        if cl:
+            results[sp][gid]["cl"] = cl
+            n += 1
+    return n
+
+
 def _p_over(m, L, mu, rr):
     if m in models.BERNOULLI or m in ("dd", "tdd"):
         return 1 - 2.718281828 ** (-float(mu))
@@ -146,9 +170,12 @@ def _logit(p):
     return math.log(p / (1 - p))
 
 
-def cal_apply(p, ab):
-    """Correzione della sicurezza del modello: p' = sigmoide(a + b * logit(p)). b < 1 = probabilita' estreme avvicinate a 50%."""
+def cal_apply(p, ab, m=None):
+    """Correzione della sicurezza del modello: p' = sigmoide(a + b * logit(p)). b < 1 = probabilita' estreme avvicinate a 50%.
+    ab: [a, b] oppure {mercato: [a, b], "_": [a, b] per gli altri} (correzione per mercato). p = probabilita' dell'Over."""
     import math
+    if isinstance(ab, dict):
+        ab = ab.get(m) or ab.get("_")
     if not ab:
         return p
     z = ab[0] + ab[1] * _logit(p)
@@ -187,9 +214,11 @@ def _ll(rows):
     return sum(-math.log(max(1e-6, p if y else 1 - p)) for p, y in rows) / max(1, len(rows))
 
 
-def calib_test(wfit, min_n=1000, share=0.6):
+def calib_test(wfit, min_n=1000, share=0.6, min_m=200):
     """Correzione stimata su un periodo (le partite piu' vecchie, share) e provata su quello dopo; poi il peso rispetto al
-    mercato ricalcolato con le probabilita' corrette (sul periodo di prova e su tutto). wfit: (p, giusta, esito, data)."""
+    mercato ricalcolato con le probabilita' corrette (sul periodo di prova e su tutto). wfit: (p, giusta, esito, data, mercato).
+    Si prova anche una correzione per mercato (punti, rimbalzi, ...; quelli con meno di min_m linee usano quella generale):
+    si tiene quella che sbaglia meno sul periodo di prova."""
     if len(wfit) < min_n:
         return None
     rows = sorted(wfit, key=lambda x: x[3])
@@ -198,9 +227,21 @@ def calib_test(wfit, min_n=1000, share=0.6):
     te = [x for x in rows if x[3] >= cut]
     if len(tr) < 400 or len(te) < 300:
         return None
-    ab = fit_calib([(p, y) for p, _, y, _ in tr])
-    raw = [(p, y) for p, _, y, _ in te]
-    cal = [(cal_apply(p, ab), y) for p, _, y, _ in te]
+    mk_of = lambda x: x[4] if len(x) > 4 else None
+    ab = fit_calib([(x[0], x[2]) for x in tr])
+    raw = [(x[0], x[2]) for x in te]
+    cal_g = [(cal_apply(x[0], ab), x[2]) for x in te]
+    by = defaultdict(list)
+    for x in tr:
+        by[mk_of(x)].append((x[0], x[2]))
+    abm = {"_": list(ab)}
+    for m, rr in by.items():
+        if m and len(rr) >= min_m:
+            abm[m] = list(fit_calib(rr))
+    cal_m = [(cal_apply(x[0], abm, mk_of(x)), x[2]) for x in te]
+    per_m = len(abm) > 1 and _ll(cal_m) < _ll(cal_g) - 0.001
+    use = abm if per_m else ab
+    cal = cal_m if per_m else cal_g
 
     def bands(rr):
         out = []
@@ -209,10 +250,11 @@ def calib_test(wfit, min_n=1000, share=0.6):
             if sel:
                 out.append([len(sel), round(sum(x[0] for x in sel) / len(sel), 3), round(sum(x[1] for x in sel) / len(sel), 3)])
         return out
-    w_raw = fit_weight([(p, f, y) for p, f, y, _ in te])["w"]
-    w_cal = fit_weight([(cal_apply(p, ab), f, y) for p, f, y, _ in te])["w"]
-    w_all = fit_weight([(cal_apply(p, ab), f, y) for p, f, y, _ in rows])["w"]
-    return {"a": ab[0], "b": ab[1], "n_train": len(tr), "n_test": len(te), "dal": cut[:10],
+    w_raw = fit_weight([(x[0], x[1], x[2]) for x in te])["w"]
+    w_cal = fit_weight([(cal_apply(x[0], use, mk_of(x)), x[1], x[2]) for x in te])["w"]
+    w_all = fit_weight([(cal_apply(x[0], use, mk_of(x)), x[1], x[2]) for x in rows])["w"]
+    return {"a": ab[0], "b": ab[1], "pm": abm if per_m else None, "ll_glob": round(_ll(cal_g), 4), "ll_pm": round(_ll(cal_m), 4),
+            "n_train": len(tr), "n_test": len(te), "dal": cut[:10],
             "ll_raw": round(_ll(raw), 4), "ll_cal": round(_ll(cal), 4), "b_raw": bands(raw), "b_cal": bands(cal),
             "w_test_raw": w_raw, "w_test_cal": w_cal, "w_cal": w_all,
             "ok": 1 if _ll(cal) < _ll(raw) - 0.002 else 0}
@@ -290,7 +332,7 @@ def evaluate(arch, logs_by_sport, min_ev=0.05, mw=None):
                     test.append((p, y))
                     q_med = med or over
                     if fair:
-                        wfit.append((p, float(fair), y, g.get("t", "")))
+                        wfit.append((p, float(fair), y, g.get("t", ""), m))
                     e, pb = _ev(p, fair, q_med, W)
                     if e >= min_ev and q_med <= 3.5:
                         picks.append((over, q_med, b365, y, pb, "over"))
