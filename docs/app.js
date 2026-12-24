@@ -730,6 +730,9 @@ function statoVerifica() {
       ${ct.pm ? `<div class="small muted">Quanto conta il modello per mercato (1 = tutto, 0 = niente): ${Object.entries(ct.pm).filter(([k]) => k !== '_').sort((x, y) => y[1][1] - x[1][1]).map(([k, v]) => `${esc(mkLabel('nba', k))} ${v[1].toFixed(2)}`).join(' · ')}</div>` : ''}` : ''}
       <div class="small muted">Previsto → uscito, senza: ${band(ct.b_raw)}</div><div class="small muted">con: ${band(ct.b_cal)}</div>
       <div class="list-row"><span>Peso del modello sul mercato (con la correzione, sul periodo di prova)</span><b class="mono">${Math.round(Math.min(ct.w_cal, ct.w_test_cal) * 100)}%</b></div>
+      ${ct.wm && Object.keys(ct.wm).length ? `<div class="kicker" style="margin-top:8px">Peso per tipo di prop</div>
+        ${Object.entries(ct.wm).sort((x, y) => y[1].ok - x[1].ok || y[1].w - x[1].w).map(([k, v]) => `<div class="list-row"><span>${esc(mkLabel('nba', k))} <small class="muted">${v.n_train}+${v.n_test} linee</small></span><span class="mono small">${Math.round(v.w * 100)}% · errore mercato ${v.ll_mkt.toFixed(4)} → ${v.ll_w.toFixed(4)} <b style="color:${v.ok ? 'var(--good)' : 'var(--text2)'}">${v.ok ? '✓ valore' : '·'}</b></span></div>`).join('')}
+        <p class="note" style="margin:0">Per ogni tipo di prop il peso è stimato sul periodo vecchio e provato su quello nuovo: «✓ valore» = lì batte il mercato e pesa almeno il 15%, quindi l'app torna a segnare valore (e a mandare avvisi Telegram) solo su quel tipo. Gli altri restano spenti.</p>` : ''}
       <div class="list-row"><span>Stato</span><b>${ct.ok ? 'attiva' + (Math.min(ct.w_cal, ct.w_test_cal) < MIN_W ? ' · peso sotto il 15%: niente giocate NBA' : '') : 'non attiva: non migliora'}</b></div>
       <p class="note" style="margin:0">Il modello era troppo sicuro (le probabilità estreme uscivano meno del previsto). La correzione si stima sulle linee vere più vecchie e si prova su quelle dopo; se migliora si usa, e il peso rispetto al mercato si ricalcola con le probabilità corrette. Si rifà a ogni aggiornamento.</p></div>`;
   }
@@ -764,8 +767,13 @@ function pCal(sport, p, m) {
   return 1 / (1 + Math.exp(-z));
 }
 /** Probabilita' del lato con la correzione (stimata sull'Over, per mercato se c'e') e la miscela con il mercato */
+/** Peso del modello sul mercato: per tipo di prop dove e' stato misurato a parte (triple, stoppate...), altrimenti dello sport */
+function mwOf(sport, m) {
+  const x = ((S.data.mwm || {})[sport] || {})[m];
+  return x != null ? +x : (S.data.mw || {})[sport];
+}
 function calP(sport, pp, fairSide, m, side) {
-  const W = (S.data.mw || {})[sport];
+  const W = mwOf(sport, m);
   if (W == null || fairSide == null || !isFinite(fairSide) || fairSide <= 0 || fairSide >= 1) return null;
   const pc = side === 'under' ? 1 - pCal(sport, 1 - pp, m) : pCal(sport, pp, m);
   return W * pc + (1 - W) * fairSide;
@@ -778,7 +786,7 @@ const MIN_W = 0.15;
 // la NFL comunque solo quando il modello pesa almeno il 15% sul mercato). Gli altri sport restano consultabili.
 const FOCUS = ['nba', 'eul', 'nfl'];
 const offFocus = sport => S.focus && !FOCUS.includes(sport);
-const mktOnly = sport => { const W = (S.data.mw || {})[sport]; return W != null && W < MIN_W; };
+const mktOnly = (sport, m) => { const W = m ? mwOf(sport, m) : (S.data.mw || {})[sport]; return W != null && W < MIN_W; };
 function kellyC(pc, odds, push = 0) {
   const p = Math.min(pc, 1 - push), b = odds - 1;
   return b <= 0 ? 0 : Math.max(0, (b * p - (1 - p - push)) / b);
@@ -799,7 +807,7 @@ function evaluateRaw(sport, p, m) {
     const e = pc != null ? evC(pc, o, pr.push) : ev(pp, o, pr.push);
     // Under NFL: sulle linee vere il modello era troppo sicuro sugli Under -> valore solo da +8%
     const ulow = sport === 'nfl' && side === 'under' && e > 0 && e < 0.08;
-    const mo = mktOnly(sport) && pc != null;
+    const mo = mktOnly(sport, m) && pc != null;
     const ok = playable(pp, o) && !ulow && !mo;
     // prima il lato giocabile con EV positivo, poi l'EV piu' alto
     const rank = x => (x.ev > 0 && x.ok ? 2 : x.ev > 0 ? 1 : 0);
@@ -3612,13 +3620,13 @@ function viewPlayer(sport, id, g, mq) {
   const sideBox = (side, label, pp, q, e2, k, pc) => {
     const ok = q ? playable(pp, q) : false;
     const ulow = sport === 'nfl' && side === 'under' && e2 !== null && e2 < 0.08;
-    const mo = mktOnly(sport) && pc != null;
+    const mo = mktOnly(sport, m) && pc != null;
     const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo && !isBlack(p) && !offFocus(sport);
     const pf = pc != null ? pc : q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
-      ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round(((S.data.mw || {})[sport] || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
+      ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round((mwOf(sport, m) || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
         <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${p.unrel ? ' · non affidabile' : ''}${offFocus(sport) && e2 > 0 ? ' · fuori dalla modalità focus' : mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
         ${mineLine(q, side === 'under' ? e.medU : e.med, e.per, side === 'under' ? 1 : 0, x => pc != null ? evC(pc, x, e.push || 0) : ev(pp, x, e.push || 0), e.mine ? (e.book || '') : undefined)}
         <button class="btn small ghost" data-act="bkFrom" data-side="${side}">✓ L'ho giocata</button>

@@ -589,6 +589,7 @@ def main():
     safe("quote d'apertura", opening_odds, app, now)
     state.pop("nfl_vk", None)  # vecchia correzione NFL (distribuzioni allargate), sostituita dal peso modello/mercato
     notify.MW = dict(state.get("mkt_w") or {})
+    notify.MWM = dict(state.get("mkt_wm") or {})  # peso per tipo di prop (dove batte il mercato da solo)
     notify.CAL = dict(state.get("pcal") or {})  # peso modello/mercato per sport (linee vere)
     # lista nera / in forma: comandi al bot Telegram, valgono su tutti i dispositivi e per gli avvisi
     liste.init(state, cfg)
@@ -601,6 +602,7 @@ def main():
         app["tgbot"] = state["tg_bot"]
     app["mw"] = dict(notify.MW)
     app["pcal"] = dict(notify.CAL)
+    app["mwm"] = dict(notify.MWM)
     safe("allarme Swift (invio)", swift.alert, app, sw_new, sw_snap, state, now, teams, log, hist)
     safe("allarme Swift (risultati)", swift.track_update, app, now, nba_logs)
     if tg_found:
@@ -670,14 +672,25 @@ def main():
                     pcal[sp_] = ct["pm"] or [ct["a"], ct["b"]]
                     # peso prudente: non oltre quello che regge sul periodo di prova (su tutto il periodo verrebbe gonfiato)
                     mw[sp_] = min(ct["w_cal"], ct["w_test_cal"])
+                    # tipi di prop dove il modello, stimato sul periodo vecchio, batte il mercato su quello nuovo
+                    ok_m = {m_: v_["w"] for m_, v_ in (ct.get("wm") or {}).items() if v_.get("ok")}
+                    if ok_m:
+                        state.setdefault("mkt_wm", {})[sp_] = ok_m
+                    else:
+                        state.setdefault("mkt_wm", {}).pop(sp_, None)
+                    if ok_m:
+                        log("Linee vere %s: valore riattivato solo per %s" % (sp_.upper(), ", ".join("%s (peso %.2f)" % kv for kv in ok_m.items())))
                     log("Linee vere %s: correzione modello %s a=%.3f b=%.3f (errore %.4f -> %.4f sul periodo di prova), peso %.2f" % (
                         sp_.upper(), "per mercato" if ct.get("pm") else "generale", ct["a"], ct["b"], ct["ll_raw"], ct["ll_cal"], ct["w_cal"]))
                 elif wf and wf["n"] >= 300:
                     pcal.pop(sp_, None)
+                    state.setdefault("mkt_wm", {}).pop(sp_, None)
                     mw[sp_] = wf["w"]
                     log("Linee vere %s: peso del modello %.2f (su %d prove)" % (sp_.upper(), wf["w"], wf["n"]))
             app["mw"] = dict(mw)
             app["pcal"] = dict(pcal)
+            notify.MWM = dict(state.get("mkt_wm") or {})
+            app["mwm"] = dict(notify.MWM)
             for sp_, x in real.items():
                 log("Linee vere %s: %s%s%s" % (sp_.upper(),
                     ("%d prove, previsto %.0f%% uscito %.0f%%" % (x["n"], x["p"] * 100, x["y"] * 100)) if "n" in x else "nessun risultato ancora",

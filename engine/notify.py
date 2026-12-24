@@ -14,6 +14,7 @@ from . import liste, models, x12
 
 MIN_EV, MAX_EV, MAX_ODDS_TEAM, MAX_ODDS_PROP = 0.06, 0.20, 3.5, 2.6
 MIN_EV_TG = {"nba": 0.08}  # soglia degli avvisi Telegram per sport (NBA alzata all'8% dopo l'analisi sulle quote mediane)
+MWM = {}  # peso per tipo di prop {sport: {mercato: w}} dove misurato a parte (linee vere); altrimenti MW[sport]
 CAL = {}  # correzione della sicurezza del modello per sport [a, b] (linearch.calib_test), si applica prima della miscela
 MAX_EV_1X2 = 0.12  # calcio 1X2 finche' il peso del modello non e' stimato: sopra e' quasi sempre un errore del modello
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
@@ -109,7 +110,7 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):
             t = t_of.get(p_["g"], "")
-            if float(MW.get(sp, 0.5)) < MIN_W:
+            if float(MW.get(sp, 0.5)) < MIN_W and not MWM.get(sp):
                 break  # sport in cui il modello non batte il mercato: le "giocate" sarebbero solo differenze di quota
             if BLACK and liste.norm(p_.get("n")) in BLACK:
                 continue  # lista nera
@@ -144,7 +145,9 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                         from .linearch import cal_apply
                         po_ = cal_apply(pm, CAL[sp], mk)  # correzione sull'Over (come e' stimata), poi il lato
                         pm_s = po_ if side == "over" else 1 - po_
-                    w_ = float(MW.get(sp, 0.5))
+                    w_ = float(MWM.get(sp, {}).get(mk, MW.get(sp, 0.5)))
+                    if w_ < MIN_W:
+                        continue  # su questo tipo di prop il modello non batte il mercato
                     pb = w_ * pm_s + (1 - w_) * imp
                     e = pb * q - 1
                     # Under NFL: sulle linee vere il modello era troppo sicuro proprio sugli Under -> soglia piu' alta

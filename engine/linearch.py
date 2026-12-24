@@ -214,7 +214,7 @@ def _ll(rows):
     return sum(-math.log(max(1e-6, p if y else 1 - p)) for p, y in rows) / max(1, len(rows))
 
 
-def calib_test(wfit, min_n=1000, share=0.6, min_m=200):
+def calib_test(wfit, min_n=1000, share=0.6, min_m=200, min_wm=300):
     """Correzione stimata su un periodo (le partite piu' vecchie, share) e provata su quello dopo; poi il peso rispetto al
     mercato ricalcolato con le probabilita' corrette (sul periodo di prova e su tutto). wfit: (p, giusta, esito, data, mercato).
     Si prova anche una correzione per mercato (punti, rimbalzi, ...; quelli con meno di min_m linee usano quella generale):
@@ -253,7 +253,25 @@ def calib_test(wfit, min_n=1000, share=0.6, min_m=200):
     w_raw = fit_weight([(x[0], x[1], x[2]) for x in te])["w"]
     w_cal = fit_weight([(cal_apply(x[0], use, mk_of(x)), x[1], x[2]) for x in te])["w"]
     w_all = fit_weight([(cal_apply(x[0], use, mk_of(x)), x[1], x[2]) for x in rows])["w"]
-    return {"a": ab[0], "b": ab[1], "pm": abm if per_m else None, "ll_glob": round(_ll(cal_g), 4), "ll_pm": round(_ll(cal_m), 4),
+    # peso rispetto al mercato per tipo di prop (solo con abbastanza linee di prova): prudente, come quello generale
+    wm = {}
+    # stimato sul periodo vecchio (con la correzione stimata li'), provato su quello nuovo: vale solo se li' batte il mercato
+    by_te, by_tr = defaultdict(list), defaultdict(list)
+    for x in te:
+        by_te[mk_of(x)].append(x)
+    for x in tr:
+        by_tr[mk_of(x)].append(x)
+    for m, rr in by_te.items():
+        if not m or len(rr) < min_wm or len(by_tr[m]) < min_wm:
+            continue
+        w_tr = fit_weight([(cal_apply(x[0], use, m), x[1], x[2]) for x in by_tr[m]])["w"]
+        w_t = fit_weight([(cal_apply(x[0], use, m), x[1], x[2]) for x in rr])["w"]
+        llm = lambda w: _ll([(w * cal_apply(x[0], use, m) + (1 - w) * x[1], x[2]) for x in rr])
+        w = min(w_tr, w_t)
+        l0, l1 = llm(0.0), llm(w_tr)
+        wm[m] = {"w": w, "w_train": w_tr, "w_test": w_t, "n_train": len(by_tr[m]), "n_test": len(rr),
+                 "ll_mkt": round(l0, 4), "ll_w": round(l1, 4), "ok": 1 if (w >= 0.15 and l1 < l0 - 0.001) else 0}
+    return {"a": ab[0], "b": ab[1], "pm": abm if per_m else None, "wm": wm, "ll_glob": round(_ll(cal_g), 4), "ll_pm": round(_ll(cal_m), 4),
             "n_train": len(tr), "n_test": len(te), "dal": cut[:10],
             "ll_raw": round(_ll(raw), 4), "ll_cal": round(_ll(cal), 4), "b_raw": bands(raw), "b_cal": bands(cal),
             "w_test_raw": w_raw, "w_test_cal": w_cal, "w_cal": w_all,
