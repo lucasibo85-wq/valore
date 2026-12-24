@@ -2905,7 +2905,7 @@ RANK_T.eul = Object.fromEntries(Object.entries(RANK_T.nba).filter(([k]) => EUL_M
 const SCR_OPTS = {
   l5: ['U5', [0, 0.6, 0.8, 1]], l10: ['U10', [0, 0.6, 0.7, 0.8]], vs: ['H2H', [0, 0.5, 0.67, 0.8]], sea: ['Stagione', [0, 0.55, 0.65, 0.75]],
 };
-const SCR_SORT = [['l10', 'U10'], ['l5', 'U5'], ['vs', 'H2H'], ['vsAvg', 'Media H2H'], ['edge', 'Proiez. − linea'], ['sea', 'Stagione']];
+const SCR_SORT = [['l10', 'U10'], ['l5', 'U5'], ['vs', 'H2H'], ['vsAvg', 'Media H2H'], ['edge', 'Proiez. − linea'], ['sea', 'Stagione'], ['mx', 'Matchup']];
 function screenView(sport, m, plist) {
   const F = S.scr || (S.scr = LS.get('scr', { l5: 0, l10: 0.6, vs: 0, sea: 0, dvp: 0, odds: 0, sort: 'l10' }));
   const off = L_OFF[sport];
@@ -2921,18 +2921,20 @@ function screenView(sport, m, plist) {
     for (const k of Object.keys(SCR_OPTS)) if (F[k] && !(v[k] != null && v[k] >= F[k] - 1e-9)) ok = false;
     const dv = dvpRank(sport, p.o, m, p.pos);
     if (F.dvp && !(dv && dv.r > dv.n * 2 / 3)) ok = false;
+    const mg = mxGrade(sport, p, m);
+    if (F.mxf && !(mg && (mg.g === 'A' || mg.g === 'B'))) ok = false;
     if (!ok) continue;
     const vsRows = withM(sport, m, gamesOf(sport, p)).filter(r => r[1] === oppKey(p)).slice(0, 10).map(r => marketValue(sport, m, r, off));
     const e = evaluate(sport, p, m);
-    rows.push({ p, e, v, vsAvg: vsRows.length ? vsRows.reduce((a, b) => a + b, 0) / vsRows.length : null, nVs: vsRows.length, edge: p.mk[m][0] - Number(L.line) });
+    rows.push({ p, e, v, mx: mg ? mg.s : null, vsAvg: vsRows.length ? vsRows.reduce((a, b) => a + b, 0) / vsRows.length : null, nVs: vsRows.length, edge: p.mk[m][0] - Number(L.line) });
   }
   const key = F.sort || 'l10';
-  const val = r => key === 'vsAvg' ? (r.vsAvg ?? -1) : key === 'edge' ? r.edge : (r.v[key] ?? -1);
+  const val = r => key === 'vsAvg' ? (r.vsAvg ?? -1) : key === 'mx' ? (r.mx ?? -9) : key === 'edge' ? r.edge : (r.v[key] ?? -1);
   rows.sort((a, b) => val(b) - val(a) || (b.v.l10 ?? 0) - (a.v.l10 ?? 0));
   const chip = (k, x, lab) => `<button class="chip ${F[k] === x ? 'on' : ''}" data-act="scr" data-k="${k}" data-v="${x}">${lab}</button>`;
   const ctrl = `<div class="fpanel">
     ${Object.entries(SCR_OPTS).map(([k, [lab, opts]]) => `<div class="frow"><span class="small muted">${lab}</span>${opts.map(x => chip(k, x, x ? '≥ ' + Math.round(x * 100) + '%' : 'Tutti')).join('')}</div>`).join('')}
-    <div class="frow"><span class="small muted">Altro</span>${isB(sport) ? chip('dvp', F.dvp ? 0 : 1, 'Difesa debole (DvP 21°-30°)').replace('chip ', `chip ${F.dvp ? 'on' : ''} `).replace(' on on', ' on') : ''}${chip('odds', F.odds ? 0 : 1, 'Solo con quota').replace('chip ', `chip ${F.odds ? 'on' : ''} `).replace(' on on', ' on')}</div>
+    <div class="frow"><span class="small muted">Altro</span>${isB(sport) ? chip('dvp', F.dvp ? 0 : 1, 'Difesa debole (DvP 21°-30°)').replace('chip ', `chip ${F.dvp ? 'on' : ''} `).replace(' on on', ' on') : ''}${isB(sport) ? chip('mxf', F.mxf ? 0 : 1, 'Matchup favorevole (A-B)').replace('chip ', `chip ${F.mxf ? 'on' : ''} `).replace(' on on', ' on') : ''}${chip('odds', F.odds ? 0 : 1, 'Solo con quota').replace('chip ', `chip ${F.odds ? 'on' : ''} `).replace(' on on', ' on')}</div>
     <div class="frow"><span class="small muted">Ordina</span>${SCR_SORT.map(([k, l]) => `<button class="chip ${key === k ? 'on' : ''}" data-act="scrSort" data-v="${k}">${l}</button>`).join('')}</div></div>`;
   const shown = rows.slice(0, 50);
   const list = shown.map(r => playerRow(sport, r.p, m, r.e, false).replace('</a>', r.nVs ? `<div class="tiny muted" style="margin-top:-2px">vs ${esc(r.p.o)}: media ${r.vsAvg.toFixed(1)} in ${r.nVs} partite · linea ${r.e.line}</div></a>` : '</a>')).join('');
@@ -3075,6 +3077,11 @@ function viewPlayers(q) {
       const av = a.e.ev === null ? -9 : a.e.ev, bv = b.e.ev === null ? -9 : b.e.ev;
       if (av !== bv) return bv - av;
     }
+    if (S.sort === 'matchup' && isB(sport)) {
+      const mx = r => r.mx !== undefined ? r.mx : (r.mx = (mxGrade(sport, r.p, r.mm || m) || { s: -9 }).s);
+      const d = mx(b) - mx(a);
+      if (d) return d;
+    }
     return b.e.mu - a.e.mu;
   });
   const lim = S.limit || 40;
@@ -3094,7 +3101,7 @@ function viewPlayers(q) {
       <button class="chip ${S.onlyForm ? 'on' : ''}" data-act="onlyForm">🔥 In forma</button>
       <button class="chip ${S.onlyUp ? 'on' : ''}" data-act="onlyUp">📈 In crescita</button>
       <button class="chip ${S.compact ? 'on' : ''}" data-act="compact">${S.compact ? '☰ Compatta' : '▤ Estesa'}</button>
-      <button class="chip" data-act="sort">${S.sort === 'valore' ? 'Ordina: valore' : 'Ordina: proiezione'}</button>
+      <button class="chip" data-act="sort">Ordina: ${S.sort === 'valore' ? 'valore' : S.sort === 'matchup' && isB(sport) ? 'matchup' : 'proiezione'}</button>
     </div></div></header>
     <main>${list}${rows.length > lim ? `<div class="row" style="gap:8px"><button class="btn ghost" style="flex:1" data-act="more">Mostra altri ${Math.min(40, rows.length - lim)}</button><button class="btn ghost" style="flex:1" data-act="moreAll">Mostra tutti (${rows.length})</button></div>` : ''}
     <a class="btn ghost small" href="#/testo">📋 Elenco completo in testo</a>
@@ -4721,7 +4728,7 @@ function handle(act, el) {
     case 'rankDay': S.rankDay = v; break;
     case 'rankSort': S.rankSort = v; break;
     case 'rankT': S.rankT = S.rankT || {}; S.rankT[el.dataset.k] = +v; break;
-    case 'sort': S.sort = S.sort === 'valore' ? 'proiezione' : 'valore'; break;
+    case 'sort': S.sort = S.sort === 'valore' ? 'proiezione' : S.sort === 'proiezione' && isB(S.sport) ? 'matchup' : 'valore'; break;
     case 'pMate': {
       // ogni tocco: tutti -> senza -> con -> tutti
       const cur = [].concat((S.pMate || {})[el.dataset.k] || []).filter(Boolean);
