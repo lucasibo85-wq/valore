@@ -788,6 +788,19 @@ const FOCUS = ['nba', 'eul', 'nfl'];
 const offFocus = sport => S.focus && !FOCUS.includes(sport);
 /** Tipo di prop misurato a parte sulle linee vere (peso proprio, anche se spento) */
 const mMeasured = (sport, m) => !!((((((S.data || {}).bt || {}).real || {})[sport] || {}).calib || {}).wm || {})[m];
+/** Perche' non ci sono giocate con valore: spiegazione per gli elenchi vuoti (quote presenti ma modello spento) */
+function noValueWhy(sport) {
+  const SPN = { nba: 'NBA', eul: 'Eurolega', nfl: 'NFL' };
+  const sps = sport ? [sport] : FOCUS;
+  const parts = [];
+  for (const sp of sps) {
+    const W = (S.data.mw || {})[sp];
+    if (W == null || W >= MIN_W) continue;
+    const on = Object.keys((S.data.mwm || {})[sp] || {});
+    parts.push(on.length ? `${SPN[sp] || sp}: valore attivo solo su ${on.map(k => mkLabel(sp === 'eul' ? 'nba' : sp, k)).join(' e ')} (sugli altri mercati il modello non batte il mercato)` : `${SPN[sp] || sp}: il modello non batte il mercato, niente valore per ora`);
+  }
+  return parts.length ? parts.join('. ') + '. Le linee e le quote ci sono: le vedi scegliendo un mercato (Punti, Rimbalzi…) o aprendo la partita.' : 'Servono le quote dei bookmaker (arrivano fino a 48 ore prima delle partite).';
+}
 /** In verifica: il peso del modello nello sport e' misurato, ma per questa giocata non si puo' applicare
     (manca la quota giusta del mercato: solo un lato, es. marcatore TD) oppure e' un mercato a un solo lato
     (marcatore, doppia doppia...) non ancora misurato per conto suo. Niente VALORE finche' non viene misurato. */
@@ -2092,7 +2105,7 @@ function viewHome() {
     <main>${staleBanner()}
       ${sec('🔥 Migliori giocate di oggi', picks.length ? `<span class="small muted">${picks.length} con valore</span>` : '')}
       ${top.length ? top.map(pickRow).join('') + (picks.length > 5 ? `<button class="btn ghost small" data-act="homeMore">${S.homeMore ? 'Mostra meno' : 'Mostra altre ' + Math.min(10, picks.length - 5)}</button>` : '')
-        : `<div class="empty">Nessuna giocata con valore per oggi con lo stile «${ST().label}»: servono le quote dei bookmaker (arrivano fino a 48 ore prima).</div>`}
+        : `<div class="empty">Nessuna giocata con valore per oggi con lo stile «${ST().label}». ${esc(noValueWhy())}</div>`}
       ${(() => { const O = occasions(); return O.length ? sec('💡 Occasioni di stasera', '<a class="small acc" href="#/chicche" data-act="chTab" data-v="occ">Tutte ›</a>') + O.slice(0, 4).map(occCard).join('') : ''; })()}
       ${autoMultiCard(picks)}
       ${live ? sec('<span style="color:var(--live)">●</span> In corso') + live : ''}
@@ -3243,7 +3256,7 @@ function viewPlayers(q) {
   const lim = S.limit || 40;
   const shown = rows.slice(0, lim);
   const list = shown.map(({ p, e, mm, tr }) => playerRow(sport, p, mm, e, tr || mm !== m)).join('') ||
-    (trend ? '<div class="empty">Nessuna giocata consigliata per ora: servono le quote dei bookmaker (arrivano fino a 48 ore prima delle partite).</div>' : '<div class="empty">Nessun giocatore per questi filtri.</div>');
+    (trend ? `<div class="empty">Nessuna giocata consigliata per ora. ${esc(noValueWhy(sport))}</div>` : '<div class="empty">Nessun giocatore per questi filtri.</div>');
   return header('Prop giocatori', 'Statistiche giocatori', null, `<div class="row"><a class="iconbtn" href="#/incolla" aria-label="Incolla quote">${ICON_PASTE}</a>${searchBtn()}</div>`) + `<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">
     ${segHtml}${viewSeg}
     <div class="chips"><button class="chip ${trend ? 'on' : ''}" data-act="market" data-v="trend">🔥 Trend</button>${MARKETS[sport].map(([k, l]) => `<button class="chip ${!trend && k === m ? 'on' : ''}" data-act="market" data-v="${k}">${l}</button>`).join('')}</div>
