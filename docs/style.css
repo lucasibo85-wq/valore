@@ -544,3 +544,4 @@ a.card.occ{gap:6px;text-decoration:none;color:inherit}
 .kv4t span{display:block;font-size:10px;color:var(--muted)}.kv4t b{font-family:var(--mono);font-size:14px}
 .ttab{width:100%;border-collapse:collapse;font-size:12px}.ttab td,.ttab th{padding:6px 3px;border-top:1px solid var(--line);text-align:right}.ttab th{color:var(--muted);font-weight:600}.ttab td:first-child,.ttab th:first-child{text-align:left}
 .txtlist{white-space:pre-wrap;word-break:break-word;font:12px/1.45 var(--mono);background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0;color:var(--text)}
+.offrow{opacity:.55}.offrow .badge.val{background:none}

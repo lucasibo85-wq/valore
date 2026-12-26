@@ -355,7 +355,7 @@ async function sbLogin(signup) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sbSess()) sbPull(false); });
 setTimeout(() => { if (sbSess()) sbPull(false); }, 1500);
 const S = {
-  data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false, onlyUp: false, pinG: LS.get('pinG', {}), gDaySel: '', onlyPin: false,
+  data: null, results: null, error: null, lsLoc: LS.get('liste_loc', {}), onlyForm: false, onlyUp: false, trOff: LS.get('trOff', false), pinG: LS.get('pinG', {}), gDaySel: '', onlyPin: false,
   books: (LS.get('books', ['bet365', 'Betwin360', 'Sisal']) || []).map(b => /^(bet360win|betwin369)$/i.test(b) ? 'Betwin360' : b), bookLast: (b => /^betwin369$/i.test(b) ? 'Betwin360' : b)(LS.get('bookLast', 'bet365')), focus: LS.get('focus', true),
   sport: LS.get('sport', 'nba'),
   myLg: LS.get('myLg', []),
@@ -3234,6 +3234,11 @@ function viewPlayers(q) {
       for (const [mm] of mkList(sport, p)) {
         const e = evaluate(sport, p, mm);
         if (e.ev !== null && e.ev > 0 && e.ok) rows.push({ p, mm, e, tr: 1 });
+        else if (S.trOff && (e.mo || e.ver) && e.odds && !e.ulow && !e.black && !e.unrel && !e.fo && playable(e.p, e.odds)) {
+          // spenta: EV del solo modello, solo come informazione (in grigio, dopo quelle con valore)
+          const raw = ev(e.p, e.odds, e.push || 0);
+          if (raw > 0 && raw <= 0.3) rows.push({ p, mm, e: Object.assign({}, e, { offEv: raw }), tr: 1, off: 1 });
+        }
       }
     }
   }
@@ -3241,7 +3246,7 @@ function viewPlayers(q) {
   if (S.onlyForm) rows = rows.filter(r => isForm(r.p));
   if (S.onlyUp) rows = rows.filter(r => r.p.up);
   rows.sort((a, b) => {
-    if (a.tr && b.tr) return b.e.ev - a.e.ev;
+    if (a.tr && b.tr) return (a.off || 0) - (b.off || 0) || (b.off ? b.e.offEv - a.e.offEv : b.e.ev - a.e.ev);
     if (S.sort === 'valore') {
       const av = a.e.ev === null ? -9 : a.e.ev, bv = b.e.ev === null ? -9 : b.e.ev;
       if (av !== bv) return bv - av;
@@ -3255,8 +3260,10 @@ function viewPlayers(q) {
   });
   const lim = S.limit || 40;
   const shown = rows.slice(0, lim);
-  const list = shown.map(({ p, e, mm, tr }) => playerRow(sport, p, mm, e, tr || mm !== m)).join('') ||
-    (trend ? `<div class="empty">Nessuna giocata consigliata per ora. ${esc(noValueWhy(sport))}</div>` : '<div class="empty">Nessun giocatore per questi filtri.</div>');
+  const firstOff = shown.findIndex(r => r.off);
+  const list = (firstOff === 0 ? `<div class="empty" style="padding:12px 8px">Nessuna giocata consigliata per ora. ${esc(noValueWhy(sport))}</div>` : '') + shown.map(({ p, e, mm, tr, off }, i) => (i === firstOff ? `<div class="kicker" style="margin:14px 4px 4px">Spente: solo informazione</div><p class="small muted" style="margin:0 4px 6px">EV del solo modello, dove sulle linee vere non batte il mercato (o non è ancora misurato). Non sono giocate consigliate.</p>` : '') +
+    (off ? `<div class="offrow">${playerRow(sport, p, mm, e, true)}</div>` : playerRow(sport, p, mm, e, tr || mm !== m))).join('') ||
+    (trend ? `<div class="empty">Nessuna giocata consigliata per ora. ${esc(noValueWhy(sport))}${S.trOff ? '' : ' Tocca «👁 Anche spente» per vedere quelle con EV positivo del solo modello, come informazione.'}</div>` : '<div class="empty">Nessun giocatore per questi filtri.</div>');
   return header('Prop giocatori', 'Statistiche giocatori', null, `<div class="row"><a class="iconbtn" href="#/incolla" aria-label="Incolla quote">${ICON_PASTE}</a>${searchBtn()}</div>`) + `<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">
     ${segHtml}${viewSeg}
     <div class="chips"><button class="chip ${trend ? 'on' : ''}" data-act="market" data-v="trend">🔥 Trend</button>${MARKETS[sport].map(([k, l]) => `<button class="chip ${!trend && k === m ? 'on' : ''}" data-act="market" data-v="${k}">${l}</button>`).join('')}</div>
@@ -3268,7 +3275,7 @@ function viewPlayers(q) {
       ${games.length < 2 ? '' : ''}
       <button class="chip ${S.onlyValue ? 'on' : ''}" data-act="onlyValue" data-v="${S.onlyValue ? 0 : 1}">Solo valore</button>
       <button class="chip ${S.onlyForm ? 'on' : ''}" data-act="onlyForm">🔥 In forma</button>
-      <button class="chip ${S.onlyUp ? 'on' : ''}" data-act="onlyUp">📈 In crescita</button>
+      <button class="chip ${S.onlyUp ? 'on' : ''}" data-act="onlyUp">📈 In crescita</button>${trend ? `<button class="chip ${S.trOff ? 'on' : ''}" data-act="trOff">👁 Anche spente</button>` : ''}
       <button class="chip ${S.compact ? 'on' : ''}" data-act="compact">${S.compact ? '☰ Compatta' : '▤ Estesa'}</button>
       <button class="chip" data-act="sort">Ordina: ${S.sort === 'valore' ? 'valore' : S.sort === 'matchup' && isB(sport) ? 'matchup' : 'proiezione'}</button>
     </div></div></header>
@@ -3553,7 +3560,7 @@ function playerRow(sport, p, m, e, showMk) {
   const val = e.ev !== null && e.ev > 0 && e.ok;
   const bern = BERNOULLI.has(m);
   const sideLbl = bern ? (e.side === 'over' ? 'Sì' : 'No') : (e.side === 'over' ? 'Over' : 'Under');
-  const badge = e.black || isBlack(p) ? `<span class="badge no">⛔ Lista nera</span>` : e.unrel ? `<span class="badge no">Non affidabile</span>` : e.fo && e.ev > 0 ? `<span class="badge no">Fuori focus</span>` : e.ver && e.ev > 0 ? `<span class="badge no">In verifica</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
+  const badge = e.offEv != null ? `<span class="badge no">${e.ver ? 'In verifica' : 'Spenta'} · solo modello ${sgn(e.offEv)}</span>` : e.black || isBlack(p) ? `<span class="badge no">⛔ Lista nera</span>` : e.unrel ? `<span class="badge no">Non affidabile</span>` : e.fo && e.ev > 0 ? `<span class="badge no">Fuori focus</span>` : e.ver && e.ev > 0 ? `<span class="badge no">In verifica</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
   const proj = bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1);
   const projCol = bern ? 'var(--model)' : (e.side === 'under' ? e.mu < e.line : e.mu > e.line) ? 'var(--good)' : 'var(--text)';
   return `<a class="card pcard ${val ? 'value' : ''} ${isBlack(p) ? 'lsblk' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
@@ -4842,6 +4849,7 @@ function handle(act, el) {
     case 'chTab': S.chTab = v; break;
     case 'onlyForm': S.onlyForm = !S.onlyForm; S.limit = 0; break;
     case 'onlyUp': S.onlyUp = !S.onlyUp; S.limit = 0; break;
+    case 'trOff': S.trOff = !S.trOff; LS.set('trOff', S.trOff); S.limit = 0; break;
     case 'tmStat': S.tmStat = v; S.tmLine = null; break;
     case 'tmWin': S.tmWin = v; break;
     case 'tmHA': S.tmHA = v; break;
