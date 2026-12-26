@@ -1,0 +1,1332 @@
+{
+ "t": "2026-12-26T16:05:49",
+ "sample": {
+  "book": "bovada",
+  "markets": [
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "Abdou Harroui (VER)",
+      "description": "Abdou Harroui (VER)",
+      "price": 650,
+      "point": null,
+      "book_updated_at": "2026-12-26T09:00:16.973000Z",
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-21T12:45:06.405092Z",
+      "last_seen_at": "2026-12-26T16:03:29.700970Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "espn:268961",
+      "side": null
+     },
+     {
+      "name": "Alessandro Di Pardo",
+      "description": "Alessandro Di Pardo",
+      "price": 650,
+      "point": null,
+      "book_updated_at": "2026-12-26T09:00:16.973000Z",
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-24T19:50:41.414921Z",
+      "last_seen_at": "2026-12-26T16:03:29.700970Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "espn:276252",
+      "side": null
+     },
+     {
+      "name": "Alex Ferrari",
+      "description": "Alex Ferrari",
+      "price": 1400,
+      "point": null,
+      "book_updated_at": "2026-12-26T09:00:16.973000Z",
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-21T12:45:06.405092Z",
+      "last_seen_at": "2026-12-26T16:03:29.700970Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "espn:186302",
+      "side": null
+     },
+     {
+      "name": "Amin Sarr (VER)",
+      "description": "Amin Sarr (VER)",
+      "price": 450,
+      "point": null,
+      "book_updated_at": "2026-12-26T09:00:16.973000Z",
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2026-12-21T09:50:47.548527Z",
+      "last_seen_at": "2026-12-26T16:03:29.700970Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "espn:303752",
+      "side": null
+     }
+    ]
+   }
+  ]
+ },
+ "nba_game": "401910190",
+ "nba_rows": [
+  [
+   "Day'Ron Sharpe",
+   "ast",
+   3.5,
+   1.98,
+   1.855,
+   "William Hill IT",
+   0.4694,
+   19,
+   1.98,
+   null,
+   1.794,
+   null,
+   {
+    "Eurobet": [
+     2.0,
+     null
+    ],
+    "Lottomatica": [
+     2.0,
+     null
+    ],
+    "Snai": [
+     2.05,
+     null
+    ],
+    "Unibet": [
+     1.926,
+     1.8
+    ],
+    "William Hill IT": [
+     1.98,
+     null
+    ]
+   }
+  ],
+  [
+   "Derik Queen",
+   "ast",
+   2.5,
+   2.0,
+   1.775,
+   "William Hill IT",
+   0.458,
+   18,
+   2.04,
+   null,
+   1.722,
+   null,
+   {
+    "Eurobet": [
+     2.05,
+     null
+    ],
+    "Lottomatica": [
+     2.0,
+     null
+    ],
+    "Unibet": [
+     2.17,
+     1.637
+    ],
+    "William Hill IT": [
+     2.0,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "ast",
+   2.5,
+   1.833,
+   2.0,
+   "William Hill IT",
+   0.5173,
+   19,
+   1.82,
+   null,
+   1.917,
+   null,
+   {
+    "Eurobet": [
+     1.82,
+     null
+    ],
+    "Lottomatica": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.775,
+     1.952
+    ],
+    "William Hill IT": [
+     1.833,
+     null
+    ]
+   }
+  ],
+  [
+   "Jalen Green",
+   "ast",
+   4.5,
+   2.24,
+   1.667,
+   "William Hill IT",
+   0.4248,
+   19,
+   2.22,
+   null,
+   1.625,
+   null,
+   {
+    "Lottomatica": [
+     2.25,
+     null
+    ],
+    "Pinnacle": [
+     2.37,
+     1.543
+    ],
+    "Unibet": [
+     2.1,
+     1.667
+    ],
+    "William Hill IT": [
+     2.24,
+     null
+    ]
+   }
+  ],
+  [
+   "Jeremiah Fears",
+   "ast",
+   5.5,
+   1.833,
+   1.952,
+   "William Hill IT",
+   0.4939,
+   27,
+   1.87,
+   null,
+   1.87,
+   null,
+   {
+    "Eurobet": [
+     1.877,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Pinnacle": [
+     1.909,
+     1.833
+    ],
+    "Snai": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.893,
+     1.826
+    ],
+    "William Hill IT": [
+     1.833,
+     null
+    ]
+   }
+  ],
+  [
+   "Julius Randle",
+   "ast",
+   4.5,
+   2.17,
+   1.752,
+   "William Hill IT",
+   0.4444,
+   24,
+   2.125,
+   null,
+   1.692,
+   null,
+   {
+    "Eurobet": [
+     2.1,
+     null
+    ],
+    "Lottomatica": [
+     2.15,
+     null
+    ],
+    "Pinnacle": [
+     2.06,
+     1.714
+    ],
+    "Unibet": [
+     2.0,
+     1.735
+    ],
+    "William Hill IT": [
+     2.17,
+     null
+    ]
+   }
+  ],
+  [
+   "Michael Porter Jr.",
+   "ast",
+   1.5,
+   1.613,
+   2.56,
+   "Kalshi",
+   0.6044,
+   6,
+   1.538,
+   null,
+   2.365,
+   null,
+   {
+    "Unibet": [
+     1.538,
+     2.35
+    ]
+   }
+  ],
+  [
+   "Mikel Brown Jr.",
+   "ast",
+   4.5,
+   1.84,
+   1.971,
+   "William Hill IT",
+   0.5072,
+   14,
+   1.84,
+   null,
+   1.897,
+   null,
+   {
+    "Unibet": [
+     1.758,
+     1.971
+    ],
+    "William Hill IT": [
+     1.84,
+     null
+    ]
+   }
+  ],
+  [
+   "Saddiq Bey",
+   "ast",
+   1.5,
+   1.671,
+   2.13,
+   "William Hill IT",
+   0.5369,
+   11,
+   1.671,
+   null,
+   2.03,
+   null,
+   {
+    "Snai": [
+     1.699,
+     null
+    ],
+    "Unibet": [
+     1.806,
+     1.917
+    ],
+    "William Hill IT": [
+     1.671,
+     null
+    ]
+   }
+  ],
+  [
+   "Trey Murphy III",
+   "ast",
+   2.5,
+   1.758,
+   2.12,
+   "William Hill IT",
+   0.5285,
+   15,
+   1.755,
+   null,
+   1.971,
+   null,
+   {
+    "Eurobet": [
+     1.781,
+     null
+    ],
+    "Lottomatica": [
+     1.752,
+     null
+    ],
+    "Unibet": [
+     1.746,
+     1.971
+    ],
+    "William Hill IT": [
+     1.758,
+     null
+    ]
+   }
+  ],
+  [
+   "Zion Williamson",
+   "ast",
+   2.5,
+   1.581,
+   2.44,
+   "William Hill IT",
+   0.5752,
+   16,
+   1.625,
+   null,
+   2.2,
+   null,
+   {
+    "Eurobet": [
+     1.649,
+     null
+    ],
+    "Lottomatica": [
+     1.599,
+     null
+    ],
+    "Pinnacle": [
+     1.625,
+     2.2
+    ],
+    "Unibet": [
+     1.699,
+     2.07
+    ],
+    "William Hill IT": [
+     1.581,
+     null
+    ]
+   }
+  ],
+  [
+   "Danny Wolf",
+   "pts",
+   7.5,
+   1.833,
+   2.02,
+   "William Hill IT",
+   0.5145,
+   17,
+   1.8,
+   null,
+   1.917,
+   null,
+   {
+    "Unibet": [
+     1.73,
+     2.02
+    ],
+    "William Hill IT": [
+     1.833,
+     null
+    ]
+   }
+  ],
+  [
+   "Day'Ron Sharpe",
+   "pts",
+   9.5,
+   1.917,
+   1.926,
+   "William Hill IT",
+   0.4831,
+   21,
+   1.926,
+   null,
+   1.82,
+   null,
+   {
+    "Eurobet": [
+     1.952,
+     null
+    ],
+    "Lottomatica": [
+     1.926,
+     null
+    ],
+    "Pinnacle": [
+     1.98,
+     1.769
+    ],
+    "Snai": [
+     1.952,
+     null
+    ],
+    "Unibet": [
+     1.926,
+     1.8
+    ],
+    "William Hill IT": [
+     1.917,
+     null
+    ]
+   }
+  ],
+  [
+   "Derik Queen",
+   "pts",
+   9.5,
+   1.758,
+   2.2,
+   "William Hill IT",
+   0.5218,
+   17,
+   1.775,
+   null,
+   1.971,
+   null,
+   {
+    "Lottomatica": [
+     1.752,
+     null
+    ],
+    "Snai": [
+     1.571,
+     null
+    ],
+    "Unibet": [
+     1.943,
+     1.787
+    ],
+    "William Hill IT": [
+     1.758,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "pts",
+   10.5,
+   1.877,
+   2.06,
+   "William Hill IT",
+   0.513,
+   18,
+   1.837,
+   null,
+   1.901,
+   null,
+   {
+    "Eurobet": [
+     1.847,
+     null
+    ],
+    "Lottomatica": [
+     1.8,
+     null
+    ],
+    "Pinnacle": [
+     1.769,
+     1.98
+    ],
+    "Snai": [
+     1.752,
+     null
+    ],
+    "Unibet": [
+     1.893,
+     1.826
+    ],
+    "William Hill IT": [
+     1.877,
+     null
+    ]
+   }
+  ],
+  [
+   "Jalen Green",
+   "pts",
+   16.5,
+   2.01,
+   2.02,
+   "William Hill IT",
+   0.518,
+   16,
+   1.817,
+   null,
+   1.93,
+   null,
+   {
+    "Lottomatica": [
+     1.833,
+     null
+    ],
+    "Pinnacle": [
+     1.769,
+     1.98
+    ],
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.909,
+     1.82
+    ],
+    "William Hill IT": [
+     2.01,
+     null
+    ]
+   }
+  ],
+  [
+   "Jeremiah Fears",
+   "pts",
+   14.5,
+   1.893,
+   2.0,
+   "William Hill IT",
+   0.5102,
+   27,
+   1.833,
+   null,
+   1.909,
+   null,
+   {
+    "Eurobet": [
+     1.87,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Pinnacle": [
+     1.781,
+     1.962
+    ],
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.826,
+     1.893
+    ],
+    "William Hill IT": [
+     1.893,
+     null
+    ]
+   }
+  ],
+  [
+   "Julius Randle",
+   "pts",
+   21.5,
+   1.847,
+   2.01,
+   "William Hill IT",
+   0.5152,
+   19,
+   1.82,
+   null,
+   1.926,
+   null,
+   {
+    "Eurobet": [
+     1.833,
+     null
+    ],
+    "Lottomatica": [
+     1.8,
+     null
+    ],
+    "Pinnacle": [
+     1.8,
+     1.943
+    ],
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.8,
+     1.926
+    ],
+    "William Hill IT": [
+     1.847,
+     null
+    ]
+   }
+  ],
+  [
+   "Michael Porter Jr.",
+   "pts",
+   19.5,
+   1.971,
+   1.82,
+   "William Hill IT",
+   0.4719,
+   14,
+   1.971,
+   null,
+   1.787,
+   null,
+   {
+    "Eurobet": [
+     1.99,
+     null
+    ],
+    "Lottomatica": [
+     1.971,
+     null
+    ],
+    "Pinnacle": [
+     2.0,
+     1.758
+    ],
+    "Unibet": [
+     1.926,
+     null
+    ],
+    "William Hill IT": [
+     1.971,
+     null
+    ]
+   }
+  ],
+  [
+   "Mikel Brown Jr.",
+   "pts",
+   18.5,
+   1.952,
+   1.909,
+   "William Hill IT",
+   0.4853,
+   12,
+   1.939,
+   null,
+   1.827,
+   null,
+   {
+    "Unibet": [
+     1.943,
+     1.787
+    ],
+    "William Hill IT": [
+     1.952,
+     null
+    ]
+   }
+  ],
+  [
+   "Saddiq Bey",
+   "pts",
+   10.5,
+   1.87,
+   1.943,
+   "William Hill IT",
+   0.5,
+   23,
+   1.877,
+   null,
+   1.847,
+   null,
+   {
+    "Eurobet": [
+     1.877,
+     null
+    ],
+    "Lottomatica": [
+     1.87,
+     null
+    ],
+    "Pinnacle": [
+     1.877,
+     1.877
+    ],
+    "Snai": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.962,
+     1.769
+    ],
+    "William Hill IT": [
+     1.87,
+     null
+    ]
+   }
+  ],
+  [
+   "Trey Murphy III",
+   "pts",
+   16.5,
+   1.781,
+   2.08,
+   "William Hill IT",
+   0.5266,
+   12,
+   1.775,
+   null,
+   1.971,
+   null,
+   {
+    "Eurobet": [
+     1.8,
+     null
+    ],
+    "Lottomatica": [
+     1.769,
+     null
+    ],
+    "Pinnacle": [
+     1.758,
+     2.0
+    ],
+    "William Hill IT": [
+     1.781,
+     null
+    ]
+   }
+  ],
+  [
+   "Yves Missi",
+   "pts",
+   5.5,
+   1.909,
+   2.1,
+   "William Hill IT",
+   0.5,
+   24,
+   1.893,
+   null,
+   1.855,
+   null,
+   {
+    "Eurobet": [
+     1.926,
+     null
+    ],
+    "Lottomatica": [
+     1.901,
+     null
+    ],
+    "Pinnacle": [
+     1.877,
+     1.877
+    ],
+    "Snai": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.893,
+     1.826
+    ],
+    "William Hill IT": [
+     1.909,
+     null
+    ]
+   }
+  ],
+  [
+   "Zion Williamson",
+   "pts",
+   22.5,
+   2.03,
+   1.909,
+   "William Hill IT",
+   0.4719,
+   16,
+   1.952,
+   null,
+   1.769,
+   null,
+   {
+    "Eurobet": [
+     1.877,
+     null
+    ],
+    "Lottomatica": [
+     1.87,
+     null
+    ],
+    "Pinnacle": [
+     2.0,
+     1.758
+    ],
+    "Snai": [
+     1.952,
+     null
+    ],
+    "William Hill IT": [
+     2.03,
+     null
+    ]
+   }
+  ],
+  [
+   "Day'Ron Sharpe",
+   "pa",
+   12.5,
+   1.752,
+   2.0,
+   "William Hill IT",
+   0.5206,
+   11,
+   1.758,
+   null,
+   1.943,
+   null,
+   {
+    "William Hill IT": [
+     1.752,
+     null
+    ]
+   }
+  ],
+  [
+   "Derik Queen",
+   "pa",
+   12.5,
+   1.862,
+   2.05,
+   "William Hill IT",
+   0.5,
+   9,
+   1.862,
+   null,
+   1.87,
+   null,
+   {
+    "Lottomatica": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     2.08,
+     1.676
+    ],
+    "William Hill IT": [
+     1.862,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "pa",
+   13.5,
+   1.909,
+   2.0,
+   "William Hill IT",
+   0.4878,
+   12,
+   1.905,
+   null,
+   1.826,
+   null,
+   {
+    "Eurobet": [
+     1.73,
+     null
+    ],
+    "Lottomatica": [
+     1.769,
+     null
+    ],
+    "Unibet": [
+     1.917,
+     1.8
+    ],
+    "William Hill IT": [
+     1.909,
+     null
+    ]
+   }
+  ],
+  [
+   "Jalen Green",
+   "pa",
+   20.5,
+   1.909,
+   1.952,
+   "William Hill IT",
+   0.4943,
+   11,
+   1.844,
+   null,
+   1.847,
+   null,
+   {
+    "Unibet": [
+     1.826,
+     1.893
+    ],
+    "William Hill IT": [
+     1.909,
+     null
+    ]
+   }
+  ],
+  [
+   "Jeremiah Fears",
+   "pa",
+   20.5,
+   1.943,
+   1.877,
+   "William Hill IT",
+   0.5,
+   20,
+   1.87,
+   null,
+   1.847,
+   null,
+   {
+    "Eurobet": [
+     1.82,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.877,
+     1.847
+    ],
+    "William Hill IT": [
+     1.943,
+     null
+    ]
+   }
+  ],
+  [
+   "Julius Randle",
+   "pa",
+   26.5,
+   1.971,
+   1.877,
+   "William Hill IT",
+   0.496,
+   20,
+   1.877,
+   null,
+   1.833,
+   null,
+   {
+    "Eurobet": [
+     1.877,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.877,
+     1.847
+    ],
+    "William Hill IT": [
+     1.971,
+     null
+    ]
+   }
+  ],
+  [
+   "Michael Porter Jr.",
+   "pa",
+   21.5,
+   1.877,
+   1.82,
+   "William Hill IT",
+   0.4881,
+   5,
+   1.885,
+   null,
+   1.8,
+   null,
+   {
+    "Unibet": [
+     1.909,
+     1.82
+    ],
+    "William Hill IT": [
+     1.877,
+     null
+    ]
+   }
+  ],
+  [
+   "Mikel Brown Jr.",
+   "pa",
+   23.5,
+   1.943,
+   1.833,
+   "William Hill IT",
+   0.4817,
+   12,
+   1.943,
+   null,
+   1.788,
+   null,
+   {
+    "Unibet": [
+     1.943,
+     1.775
+    ],
+    "William Hill IT": [
+     1.943,
+     null
+    ]
+   }
+  ],
+  [
+   "Saddiq Bey",
+   "pa",
+   12.5,
+   1.87,
+   1.833,
+   "William Hill IT",
+   0.4898,
+   10,
+   1.877,
+   null,
+   1.769,
+   null,
+   {
+    "Unibet": [
+     2.02,
+     1.73
+    ],
+    "William Hill IT": [
+     1.87,
+     null
+    ]
+   }
+  ],
+  [
+   "Trey Murphy III",
+   "pa",
+   19.5,
+   1.8,
+   1.98,
+   "William Hill IT",
+   0.5182,
+   11,
+   1.8,
+   null,
+   1.943,
+   null,
+   {
+    "Eurobet": [
+     1.781,
+     null
+    ],
+    "Lottomatica": [
+     1.73,
+     null
+    ],
+    "Unibet": [
+     1.769,
+     null
+    ],
+    "William Hill IT": [
+     1.8,
+     null
+    ]
+   }
+  ],
+  [
+   "Zion Williamson",
+   "pa",
+   25.5,
+   1.962,
+   1.847,
+   "William Hill IT",
+   0.4776,
+   18,
+   1.952,
+   null,
+   1.794,
+   null,
+   {
+    "Eurobet": [
+     1.8,
+     null
+    ],
+    "Lottomatica": [
+     1.699,
+     null
+    ],
+    "Unibet": [
+     1.952,
+     1.775
+    ],
+    "William Hill IT": [
+     1.962,
+     null
+    ]
+   }
+  ],
+  [
+   "Danny Wolf",
+   "pr",
+   13.5,
+   1.862,
+   1.98,
+   "William Hill IT",
+   0.5123,
+   13,
+   1.833,
+   null,
+   1.909,
+   null,
+   {
+    "William Hill IT": [
+     1.862,
+     null
+    ]
+   }
+  ],
+  [
+   "Day'Ron Sharpe",
+   "pr",
+   18.5,
+   1.84,
+   1.901,
+   "William Hill IT",
+   0.4898,
+   15,
+   1.862,
+   null,
+   1.833,
+   null,
+   {
+    "Lottomatica": [
+     1.752,
+     null
+    ],
+    "Unibet": [
+     1.847,
+     1.87
+    ],
+    "William Hill IT": [
+     1.84,
+     null
+    ]
+   }
+  ],
+  [
+   "Derik Queen",
+   "pr",
+   16.5,
+   1.862,
+   2.2,
+   "William Hill IT",
+   0.5009,
+   10,
+   1.862,
+   null,
+   1.873,
+   null,
+   {
+    "Unibet": [
+     2.04,
+     1.709
+    ],
+    "William Hill IT": [
+     1.862,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "pr",
+   13.5,
+   1.962,
+   1.909,
+   "William Hill IT",
+   0.4898,
+   13,
+   1.917,
+   null,
+   1.8,
+   null,
+   {
+    "Eurobet": [
+     1.769,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.943,
+     1.775
+    ],
+    "William Hill IT": [
+     1.962,
+     null
+    ]
+   }
+  ],
+  [
+   "Jalen Green",
+   "pr",
+   20.5,
+   1.909,
+   1.98,
+   "William Hill IT",
+   0.495,
+   13,
+   1.87,
+   null,
+   1.84,
+   null,
+   {
+    "Lottomatica": [
+     1.699,
+     null
+    ],
+    "William Hill IT": [
+     1.909,
+     null
+    ]
+   }
+  ]
+ ]
+}

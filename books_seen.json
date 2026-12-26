@@ -1,0 +1,432 @@
+{
+ "Bally Bet": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Bet99": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "BetMGM": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "betPARX": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Bovada": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Courtside": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "DraftKings": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "BetOnline / Bovada Prop Builder": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Elabet": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "eplay24": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Eurobet": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Fanatics": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "FanDuel": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Hard Rock Bet": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Kalshi": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Lottomatica": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Novig": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "1xBet": {
+  "src": [
+   "PropLine (prop giocatori)",
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Pinnacle": {
+  "src": [
+   "PropLine (prop giocatori)",
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Polymarket US": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "ProphetX": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Snai": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Sportzino": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Stoiximan": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "TonyBet": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Unibet": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "William Hill IT": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "BetOnline.ag": {
+  "src": [
+   "PropLine (prop giocatori)",
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Betway": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "LowVig.ag": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Unibet (FR)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Coolbet": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Winamax (DE)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Winamax (FR)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Betclic (FR)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "MyBookie.ag": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Tipico": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Marathon Bet": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "PMU (FR)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Unibet (NL)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "LeoVegas (SE)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Unibet (SE)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Betfair": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "William Hill": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "888sport": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 1
+ },
+ "Nordic Bet": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Betsson": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Matchbook": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Codere (IT)": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Everygame": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "GTbets": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "BetAnything": {
+  "src": [
+   "The Odds API (calcio 1X2)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Betpoint": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Bet105": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Heritage Sports": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Jazz Sports": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "SBOBET": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Thrillzz": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Smarkets": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "Onyx": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ },
+ "7Bet": {
+  "src": [
+   "PropLine (prop giocatori)"
+  ],
+  "d": "2026-12-26",
+  "it": 0
+ }
+}
