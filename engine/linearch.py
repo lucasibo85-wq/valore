@@ -214,6 +214,9 @@ def _ll(rows):
     return sum(-math.log(max(1e-6, p if y else 1 - p)) for p, y in rows) / max(1, len(rows))
 
 
+MIN_B = 0.3
+
+
 def calib_test(wfit, min_n=1000, share=0.6, min_m=200, min_wm=300):
     """Correzione stimata su un periodo (le partite piu' vecchie, share) e provata su quello dopo; poi il peso rispetto al
     mercato ricalcolato con le probabilita' corrette (sul periodo di prova e su tutto). wfit: (p, giusta, esito, data, mercato).
@@ -269,8 +272,11 @@ def calib_test(wfit, min_n=1000, share=0.6, min_m=200, min_wm=300):
         llm = lambda w: _ll([(w * cal_apply(x[0], use, m) + (1 - w) * x[1], x[2]) for x in rr])
         w = min(w_tr, w_t)
         l0, l1 = llm(0.0), llm(w_tr)
-        wm[m] = {"w": w, "w_train": w_tr, "w_test": w_t, "n_train": len(by_tr[m]), "n_test": len(rr),
-                 "ll_mkt": round(l0, 4), "ll_w": round(l1, 4), "ok": 1 if (w >= 0.15 and l1 < l0 - 0.001) else 0}
+        # pendenza della correzione: sotto MIN_B il modello quasi non distingue (probabilita' tutte vicine al 50%):
+        # il "valore" verrebbe solo dalle quote alte, non dal modello -> niente valore anche se l'errore scende
+        b_m = (use.get(m) or use.get("_"))[1] if isinstance(use, dict) else use[1]
+        wm[m] = {"w": w, "w_train": w_tr, "w_test": w_t, "n_train": len(by_tr[m]), "n_test": len(rr), "b": b_m,
+                 "ll_mkt": round(l0, 4), "ll_w": round(l1, 4), "ok": 1 if (w >= 0.15 and l1 < l0 - 0.001 and b_m >= MIN_B) else 0}
     return {"a": ab[0], "b": ab[1], "pm": abm if per_m else None, "wm": wm, "ll_glob": round(_ll(cal_g), 4), "ll_pm": round(_ll(cal_m), 4),
             "n_train": len(tr), "n_test": len(te), "dal": cut[:10],
             "ll_raw": round(_ll(raw), 4), "ll_cal": round(_ll(cal), 4), "b_raw": bands(raw), "b_cal": bands(cal),

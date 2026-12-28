@@ -673,9 +673,12 @@ def main():
                     # peso prudente: non oltre quello che regge sul periodo di prova (su tutto il periodo verrebbe gonfiato)
                     mw[sp_] = min(ct["w_cal"], ct["w_test_cal"])
                     # tipi di prop dove il modello, stimato sul periodo vecchio, batte il mercato su quello nuovo
-                    ok_m = {m_: v_["w"] for m_, v_ in (ct.get("wm") or {}).items() if v_.get("ok")}
-                    if ok_m:
-                        state.setdefault("mkt_wm", {})[sp_] = ok_m
+                    # tutti i tipi misurati: peso vero dove batte il mercato, 0 dove no (cosi' non ereditano il peso
+                    # dello sport, che puo' oscillare intorno al 15%); quelli non misurati usano il peso dello sport
+                    all_m = {m_: (v_["w"] if v_.get("ok") else 0.0) for m_, v_ in (ct.get("wm") or {}).items()}
+                    ok_m = {m_: w_ for m_, w_ in all_m.items() if w_ > 0}
+                    if all_m:
+                        state.setdefault("mkt_wm", {})[sp_] = all_m
                     else:
                         state.setdefault("mkt_wm", {}).pop(sp_, None)
                     if ok_m:

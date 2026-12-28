@@ -110,7 +110,7 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
         t_of = {g["id"]: g["t"] for g in app.get(sp, {}).get("games" if sp != "soccer" else "matches", [])}
         for p_ in app.get(sp, {}).get("players", []):
             t = t_of.get(p_["g"], "")
-            if float(MW.get(sp, 0.5)) < MIN_W and not MWM.get(sp):
+            if float(MW.get(sp, 0.5)) < MIN_W and not any(float(w) >= MIN_W for w in (MWM.get(sp) or {}).values()):
                 break  # sport in cui il modello non batte il mercato: le "giocate" sarebbero solo differenze di quota
             if BLACK and liste.norm(p_.get("n")) in BLACK:
                 continue  # lista nera
@@ -145,6 +145,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                         from .linearch import cal_apply
                         po_ = cal_apply(pm, CAL[sp], mk)  # correzione sull'Over (come e' stimata), poi il lato
                         pm_s = po_ if side == "over" else 1 - po_
+                    if MWM.get(sp) and mk not in MWM[sp]:
+                        continue  # sport misurato per tipo di prop, questo tipo non ancora: in verifica
                     w_ = float(MWM.get(sp, {}).get(mk, MW.get(sp, 0.5)))
                     if w_ < MIN_W:
                         continue  # su questo tipo di prop il modello non batte il mercato

@@ -731,8 +731,8 @@ function statoVerifica() {
       <div class="small muted">Previsto → uscito, senza: ${band(ct.b_raw)}</div><div class="small muted">con: ${band(ct.b_cal)}</div>
       <div class="list-row"><span>Peso del modello sul mercato (con la correzione, sul periodo di prova)</span><b class="mono">${Math.round(Math.min(ct.w_cal, ct.w_test_cal) * 100)}%</b></div>
       ${ct.wm && Object.keys(ct.wm).length ? `<div class="kicker" style="margin-top:8px">Peso per tipo di prop</div>
-        ${Object.entries(ct.wm).sort((x, y) => y[1].ok - x[1].ok || y[1].w - x[1].w).map(([k, v]) => `<div class="list-row"><span>${esc(mkLabel('nba', k))} <small class="muted">${v.n_train}+${v.n_test} linee</small></span><span class="mono small">${Math.round(v.w * 100)}% · errore mercato ${v.ll_mkt.toFixed(4)} → ${v.ll_w.toFixed(4)} <b style="color:${v.ok ? 'var(--good)' : 'var(--text2)'}">${v.ok ? '✓ valore' : '·'}</b></span></div>`).join('')}
-        <p class="note" style="margin:0">Per ogni tipo di prop il peso è stimato sul periodo vecchio e provato su quello nuovo: «✓ valore» = lì batte il mercato e pesa almeno il 15%, quindi l'app torna a segnare valore (e a mandare avvisi Telegram) solo su quel tipo. Gli altri restano spenti.</p>` : ''}
+        ${Object.entries(ct.wm).sort((x, y) => y[1].ok - x[1].ok || y[1].w - x[1].w).map(([k, v]) => `<div class="list-row"><span>${esc(mkLabel('nba', k))} <small class="muted">${v.n_train}+${v.n_test} linee</small></span><span class="mono small">${Math.round(v.w * 100)}% · errore mercato ${v.ll_mkt.toFixed(4)} → ${v.ll_w.toFixed(4)} <b style="color:${v.ok ? 'var(--good)' : 'var(--text2)'}">${v.ok ? '✓ valore' : v.b != null && v.b < 0.3 && v.w >= MIN_W ? '· non distingue' : '·'}</b></span></div>`).join('')}
+        <p class="note" style="margin:0">Per ogni tipo di prop il peso è stimato sul periodo vecchio e provato su quello nuovo: «✓ valore» = lì batte il mercato, pesa almeno il 15% e distingue davvero (dopo la correzione le sue probabilità non sono tutte vicine al 50%: altrimenti il «valore» verrebbe solo dalle quote alte); «non distingue» = il peso c'è ma il modello dà quasi sempre ~50%, quindi l'app torna a segnare valore (e a mandare avvisi Telegram) solo su quel tipo. Gli altri restano spenti.</p>` : ''}
       <div class="list-row"><span>Stato</span><b>${ct.ok ? 'attiva' + (Math.min(ct.w_cal, ct.w_test_cal) < MIN_W ? ' · peso sotto il 15%: niente giocate NBA' : '') : 'non attiva: non migliora'}</b></div>
       <p class="note" style="margin:0">Il modello era troppo sicuro (le probabilità estreme uscivano meno del previsto). La correzione si stima sulle linee vere più vecchie e si prova su quelle dopo; se migliora si usa, e il peso rispetto al mercato si ricalcola con le probabilità corrette. Si rifà a ogni aggiornamento.</p></div>`;
   }
@@ -795,8 +795,9 @@ function noValueWhy(sport) {
   const parts = [];
   for (const sp of sps) {
     const W = (S.data.mw || {})[sp];
-    if (W == null || W >= MIN_W) continue;
-    const on = Object.keys((S.data.mwm || {})[sp] || {});
+    const offM = Object.values((S.data.mwm || {})[sp] || {}).some(w => w < MIN_W);
+    if (W == null || (W >= MIN_W && !offM)) continue;
+    const on = Object.entries((S.data.mwm || {})[sp] || {}).filter(([, w]) => w >= MIN_W).map(([k]) => k);
     parts.push(on.length ? `${SPN[sp] || sp}: valore attivo solo su ${on.map(k => mkLabel(sp === 'eul' ? 'nba' : sp, k)).join(' e ')} (sugli altri mercati il modello non batte il mercato)` : `${SPN[sp] || sp}: il modello non batte il mercato, niente valore per ora`);
   }
   return parts.length ? parts.join('. ') + '. Le linee e le quote ci sono: le vedi scegliendo un mercato (Punti, Rimbalzi…) o aprendo la partita.' : 'Servono le quote dei bookmaker (arrivano fino a 48 ore prima delle partite).';
@@ -804,7 +805,8 @@ function noValueWhy(sport) {
 /** In verifica: il peso del modello nello sport e' misurato, ma per questa giocata non si puo' applicare
     (manca la quota giusta del mercato: solo un lato, es. marcatore TD) oppure e' un mercato a un solo lato
     (marcatore, doppia doppia...) non ancora misurato per conto suo. Niente VALORE finche' non viene misurato. */
-const inVerifica = (sport, m, pc) => (S.data.mw || {})[sport] != null && (pc == null || (BERNOULLI.has(m) && !mMeasured(sport, m)));
+const inVerifica = (sport, m, pc) => (S.data.mw || {})[sport] != null && (pc == null || (BERNOULLI.has(m) && !mMeasured(sport, m))
+  || (Object.keys((S.data.mwm || {})[sport] || {}).length > 0 && ((S.data.mwm || {})[sport] || {})[m] == null));
 const mktOnly = (sport, m) => { const W = m ? mwOf(sport, m) : (S.data.mw || {})[sport]; return W != null && W < MIN_W; };
 function kellyC(pc, odds, push = 0) {
   const p = Math.min(pc, 1 - push), b = odds - 1;
