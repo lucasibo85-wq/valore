@@ -4593,6 +4593,129 @@ function parseSlip(text) {
   if (out.status) out.notes.push('Esito letto: ' + ({ won: 'vinta', lost: 'persa', void: 'rimborsata', cashout: 'cash out ' + eur(out.cash) }[out.status]) + '.');
   return out;
 }
+/* ---------- Schedine di prop (bet365, Betwin360, Sisal): giocatore, over/under, linea, mercato e quota di ogni selezione ----------
+ * bet365:    "Bennett Stirtz: 10+ punti 2.40"                         -> Over 9.5 punti @2.40
+ * Betwin360: "LEDAY, ZACH (HAPOEL TEL-AVIV) SEGNA ALMENO 15 PUNTI  SI 3.00"  -> Over 14.5 punti @3.00
+ * Sisal:     "SUGGS Jalen U/O 15 PUNTI INCL. T.S. (3 ESITI)  OVER (1.85)"   -> Over 15.5 punti (3 esiti: il 15 esatto perde)
+ *            "Boozer, Cameron REALIZZA ALMENO 15 PUNTI ...  SI (1.95)"      -> Over 14.5 punti */
+const SLIP_MK = [[/punti\s*\+\s*rimbalzi\s*\+\s*assist|p\s*\+\s*r\s*\+\s*a/, 'punti+rimbalzi+assist', 'pra'], [/punti\s*\+\s*rimbalzi/, 'punti+rimbalzi', 'pr'],
+  [/punti\s*\+\s*assist/, 'punti+assist', 'pa'], [/rimbalzi\s*\+\s*assist/, 'rimbalzi+assist', 'ra'], [/triple|tiri da 3|canestri da 3|3 punti realizzat/, 'triple', 'fg3m'],
+  [/rimbalz/, 'rimbalzi', 'reb'], [/assist/, 'assist', 'ast'], [/stoppat/, 'stoppate', 'blk'], [/rubat|palle recuperate/, 'rubate', 'stl'], [/punti/, 'punti', 'pts']];
+const SLIP_ANCHOR = /(?:\b(?:almeno|minimo)\s+(\d{1,2}(?:[.,]5)?)\s+|\bu\s*\/\s*o\s+(\d{1,2}(?:[.,]5)?)\s+|(?:^|[\s:])(\d{1,2})\s*\+\s*)((?:punti|rimbalzi|assist|triple|stoppate|rubate|tiri da 3)(?:\s*\+\s*(?:rimbalzi|assist))*)/gi;
+function slipName(seg) {
+  // ultimo nome nel pezzo di testo prima della selezione
+  const s = seg.replace(/\([^)]{0,40}\)/g, ' ').replace(/\b(?:si|no|segna|realizza|fa|ottiene|giocatore)\b/gi, ' ').replace(/[|@©•·»]/g, ' ');
+  const cand = [];
+  for (const m of s.matchAll(/([A-Za-zÀ-ÿ'.-]{2,}(?: [A-Za-zÀ-ÿ'.-]{2,})?),\s*([A-Za-zÀ-ÿ'.-]{2,}(?: [A-Za-zÀ-ÿ'.-]{2,})?)/g)) cand.push([m.index, m[2] + ' ' + m[1]]);
+  for (const m of s.matchAll(/\b([A-ZÀ-Ý][A-ZÀ-Ý'-]{1,}(?: [A-ZÀ-Ý][A-ZÀ-Ý'-]+)?) ([A-ZÀ-Ý][a-zà-ÿ'.-]+)\b/g)) cand.push([m.index, m[2] + ' ' + m[1]]);
+  for (const m of s.matchAll(/([A-ZÀ-Ý][\wÀ-ÿ'.-]+(?: [A-ZÀ-Ý][\wÀ-ÿ'.-]+){1,2})\s*:\s*$/g)) cand.push([m.index, m[1]]);
+  if (!cand.length) return null;
+  const n = cand.sort((a, b) => b[0] - a[0])[0][1].replace(/^[^A-Za-zÀ-ÿ]+/, '').trim();
+  return n.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+}
+/** Nome letto (anche con un errore di lettura: "EDAY" per "LEDAY") -> giocatore nei dati, se uno solo corrisponde */
+function slipPlayer(name) {
+  const lev = (a, b) => { if (Math.abs(a.length - b.length) > 1) return 9; const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+  const w = normTxt(name).split(/[\s'.-]+/).filter(x => x.length >= 2);
+  if (w.length < 2) return null;
+  const first = w[0], last = w[w.length - 1];
+  const hits = new Map();
+  const add = (sp, n) => {
+    const v = normTxt(n).split(/[\s'.-]+/).filter(x => x.length >= 2 && !/^(jr|sr|ii|iii|iv)$/.test(x));
+    if (v.length < 2) return;
+    const L = v[v.length - 1], F = v[0];
+    if (F[0] !== first[0]) return;
+    const d = lev(L, last) + (F === first ? 0 : lev(F, first) <= 1 ? 0.5 : 1);
+    if (d <= 1.5 && (!hits.has(n) || hits.get(n).d > d)) hits.set(n, { d, sp, n });
+  };
+  for (const sp of PROP_SPORTS) {
+    for (const p of rawPlayers(sp)) add(sp, p.n);
+    for (const n of Object.values(((S.results || {}).names || {})[sp] || {})) add(sp, n);
+  }
+  const best = [...hits.values()].sort((a, b) => a.d - b.d);
+  return best.length && (best.length === 1 || best[0].d < best[1].d) ? best[0] : null;
+}
+function propLegs(text) {
+  const t = String(text || '').replace(/\r/g, '');
+  const anchors = [...t.matchAll(SLIP_ANCHOR)];
+  const legs = [];
+  let prevEnd = 0;
+  anchors.forEach((a, i) => {
+    const start = a.index, end = a.index + a[0].length;
+    const nextStart = i + 1 < anchors.length ? anchors[i + 1].index : t.length;
+    const n0 = a[1] || a[2] || a[3];
+    const N = parseFloat(n0.replace(',', '.'));
+    const mkTxt = normTxt(a[4]);
+    const mk = SLIP_MK.find(([re]) => re.test(mkTxt)) || SLIP_MK[SLIP_MK.length - 1];
+    const after = t.slice(end, Math.min(nextStart, end + 60));
+    const afterCut = after.split(/\d{1,2}\/\d{1,2}\/\d{2,4}/)[0];
+    const before = t.slice(prevEnd, start);
+    let side = 'over', line;
+    if (a[3]) line = N - 0.5;                                   // "10+ punti"
+    else if (a[1]) { line = Number.isInteger(N) ? N - 0.5 : N;  // "almeno 15 punti": Si = over 14.5, No = under
+      if (/\bno\b/i.test(afterCut + ' ' + before.slice(-25)) && !/\bsi\b/i.test(afterCut + ' ' + before.slice(-25))) side = 'under'; }
+    else {                                                      // "U/O 15 punti (3 esiti) OVER"
+      side = /\bunder\b/i.test(afterCut) ? 'under' : 'over';
+      const tre = /3\s*esiti/i.test(afterCut);
+      line = Number.isInteger(N) ? (tre ? (side === 'over' ? N + 0.5 : N - 0.5) : N + 0.5) : N;
+    }
+    // quota: subito dopo la selezione (bet365, Sisal), altrimenti l'ultima prima (Betwin360: "SI | 3.00" sulla riga sopra)
+    const qa = afterCut.match(/(?:^|[\s(|])(\d{1,2}[.,]\d{2})(?=[\s).]|$)/);
+    const qb = [...before.matchAll(/(?:^|[\s(|])(\d{1,2}[.,]\d{2})(?=[\s).]|$)/g)].pop();
+    const odds = qa ? num2(qa[1]) : qb ? num2(qb[1]) : null;
+    const raw = slipName(t.slice(Math.max(prevEnd, start - 160), start));
+    const pl = raw ? slipPlayer(raw) : null;
+    legs.push({ name: pl ? pl.n : raw, sp: pl ? pl.sp : null, known: !!pl, side, line, mk: mk[2], mkw: mk[1], odds: odds && odds > 1 && odds < 100 ? odds : null });
+    prevEnd = end + (qa ? qa.index + qa[0].length : 0);
+  });
+  return legs.filter(l => l.name);
+}
+/** Riconosce il sito anche senza il nome nello screenshot */
+function slipBook(text) {
+  const t = normTxt(text);
+  if (/betwin|adm\s*:|importo pagato|giocata del/.test(t)) return 'Betwin360';
+  if (/sisal|3 esiti|dettaglio biglietto|riporta eventi|incl\.?\s*t\.?s/.test(t)) return 'Sisal';
+  if (/bet365|riutilizza selezioni|vincita totale|aggiungila alla tua schedina/.test(t)) return 'bet365';
+  return null;
+}
+/** Dal testo (screenshot letto o incollato) al modulo «Nuova giocata» della Bankroll; l'importo diventa unita' */
+function slipToBank(text, src) {
+  const r = parseSlip(text);
+  const legs = propLegs(text);
+  const notes = [];
+  const N = S.bkNew = Object.assign({ t: 'singola' }, S.bkNew || {});
+  const book = slipBook(text) || r.book;
+  if (book) {
+    if (!S.books.some(b => sameBook(b, book))) notes.push(`Sito letto: ${book} (non è tra i tuoi bookmaker).`);
+    else S.bookLast = S.books.find(b => sameBook(b, book));
+  }
+  if (legs.length) {
+    N.n = legs.map(l => `${l.name} ${l.side} ${l.line} ${l.mkw}`).join(', ');
+    N.t = legs.length > 1 ? 'multipla' : 'singola';
+    const sps = [...new Set(legs.map(l => l.sp).filter(Boolean))];
+    const sp = sps.length === 1 ? sps[0] : /eurolega|euroleague/i.test(text) ? 'eul' : /nba/i.test(text) ? 'nba' : sps[0] || null;
+    if (sp && BK_SP.some(x => x[0] === sp)) N.sp = sp;
+    N.mk = legs.length > 1 ? 'mix' : legs[0].mk;
+    const unk = legs.filter(l => !l.known).map(l => l.name);
+    if (unk.length) notes.push(`Non trovati nei dati: ${unk.join(', ')} (controlla il nome: la giocata si chiude da sola solo con il nome giusto).`);
+  } else {
+    N.n = [r.player, r.side && r.line != null ? `${r.side} ${r.line}` : '', r.market].filter(Boolean).join(' ') || (r.legs || []).join(', ');
+    if (r.legs && r.legs.length > 1) N.t = 'multipla';
+    notes.push('Selezioni non riconosciute come prop: controlla il nome dell\'evento.');
+  }
+  let q = r.odds;
+  const ql = legs.map(l => l.odds);
+  if (!q && ql.length && ql.every(Boolean)) { q = Math.round(ql.reduce((a, b) => a * b, 1) * 100) / 100; if (legs.length > 1) notes.push('Quota totale calcolata moltiplicando le quote lette: controlla che ci siano tutte le selezioni.'); }
+  if (q) N.q = String(q); else notes.push('Quota totale non trovata: scrivila tu.');
+  if (r.stake) {
+    N.s = String(r.stake);
+    if (S.bkUnit > 0) N.u = +(r.stake / S.bkUnit).toFixed(4); else notes.push('Imposta il valore di 1 unità (sotto) per avere l\'importo in unità.');
+  } else notes.push('Importo non trovato: scrivilo tu.');
+  S.bkImport = { src, notes, legs };
+  S.bkOcr = null; S.bkPaste = false;
+}
+
 /** Porta i dati letti nel modulo della giocata */
 function slipToForm(text, src) {
   const r = parseSlip(text);
@@ -4755,7 +4878,14 @@ function viewBank() {
   const tot = staked.reduce((a, b) => a + bkUnits(b), 0);
   const N = S.bkNew;
   const nU = N.u != null ? +N.u : (S.bkUDef || 1);
-  const form = `<div class="card" style="gap:10px"><h2>Nuova giocata</h2>
+  const I = S.bkImport && S.bkImport.legs ? S.bkImport : null;
+  const imp = S.bkOcr ? `<div class="card" style="flex-direction:row;align-items:center;gap:10px"><span class="badge live">…</span><span id="ocrMsg" class="small">${esc(S.bkOcr)}</span></div>`
+    : S.bkPaste ? `<div class="card" style="gap:8px"><h2>Incolla il testo della giocata</h2>
+        <textarea id="bkPasteTxt" rows="6" placeholder="Nell'app del bookmaker: Condividi la giocata → Copia, poi incolla qui" style="width:100%;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px;font:14px var(--sans)"></textarea>
+        <div class="row"><button class="btn small" style="flex:1" data-act="bkPasteGo">Leggi</button><button class="btn small ghost" data-act="bkPasteNo">Annulla</button></div></div>`
+    : `<div class="grid2"><label class="btn ghost small" style="cursor:pointer">📷 Da screenshot<input type="file" accept="image/*" data-act="bkShot" hidden></label><button class="btn ghost small" data-act="bkPasteOpen">📋 Incolla testo</button></div>`;
+  const impNote = I ? `<div class="warnbox" style="flex-direction:column;gap:4px;border-color:var(--model)"><span><b>Letto ${I.src === 'foto' ? 'dallo screenshot' : 'dal testo'}:</b> ${I.legs.length ? I.legs.length + (I.legs.length === 1 ? ' selezione' : ' selezioni') : 'nessuna selezione riconosciuta'}. Controlla e premi «Aggiungi».</span>${I.notes.map(n => `<span class="small">• ${esc(n)}</span>`).join('')}</div>` : '';
+  const form = `${imp}<div class="card" style="gap:10px"><h2>Nuova giocata</h2>${impNote}
       <div class="field"><label for="bk-name">Evento</label><input id="bk-name" data-act="bkField" data-k="n" placeholder="es. Ighodaro over 11.5 P+R+A" value="${esc(N.n || '')}"><span class="tiny muted">Scritta così (giocatore, over/under, linea, mercato) si chiude da sola con il risultato. Multipla: gambe separate da virgola.</span></div>
       <div class="chips"><span class="small muted" style="align-self:center">Sito</span>${S.books.map(b => `<button class="chip ${S.bookLast === b ? 'on' : ''}" data-act="bookLast" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div>
       <div class="seg" style="display:grid;grid-template-columns:1fr 1fr">${[['singola', 'Singola'], ['multipla', 'Multipla']].map(([k, l]) => `<button class="${N.t === k ? 'on' : ''}" data-act="bkType" data-v="${k}">${l}</button>`).join('')}</div>
@@ -4916,7 +5046,7 @@ function handle(act, el) {
       const u_ = st && st > 0 && S.bkUnit > 0 ? st / S.bkUnit : (S.bkNew.u != null ? +S.bkNew.u : (S.bkUDef || 1));
       S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, u: +u_.toFixed(4), r: 'aperta', bk: S.bookLast, sp: S.bkNew.sp || null, mk: S.bkNew.sp ? S.bkNew.mk || null : null });
       S.bkUDef = +u_.toFixed(4); LS.set('bkUDef', S.bkUDef);
-      bkSave(); S.bkNew = { t: S.bkNew.t || 'singola', sp: S.bkNew.sp, u: S.bkNew.u }; toast('Giocata aggiunta'); break;
+      bkSave(); S.bkNew = { t: S.bkNew.t || 'singola', sp: S.bkNew.sp, u: S.bkImport ? undefined : S.bkNew.u }; S.bkImport = null; toast('Giocata aggiunta'); break;
     }
     case 'bkUq': S.bkNew.u = +v; S.bkNew.s = ''; break;
     case 'bkUin': { const x = num(el.value); if (x && x > 0) { S.bkNew.u = x; S.bkNew.s = ''; } break; }
@@ -5205,11 +5335,11 @@ function handle(act, el) {
     case 'bkPasteGo': {
       const tx = (document.getElementById('bkPasteTxt') || {}).value || '';
       if (!tx.trim()) { toast('Incolla prima il testo'); return; }
-      S.bkPaste = false; slipToForm(tx, 'testo'); window.scrollTo(0, 0); break;
+      S.bkPaste = false; slipToBank(tx, 'testo'); window.scrollTo(0, 0); break;
     }
     case 'bkShot': {
       const f = el.files && el.files[0]; if (!f) return;
-      ocrSlip(f).then(tx => { slipToForm(tx, 'foto'); render(); window.scrollTo(0, 0); })
+      ocrSlip(f).then(tx => { slipToBank(tx, 'foto'); render(); window.scrollTo(0, 0); })
         .catch(() => { S.bkOcr = null; toast('Non riesco a leggere lo screenshot (serve la connessione la prima volta)'); render(); });
       return;
     }
