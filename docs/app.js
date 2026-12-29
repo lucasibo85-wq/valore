@@ -1810,7 +1810,10 @@ function tmE(m, k, p, q) {
   return (w * p + (1 - w) * f[X12I[k]]) * q - 1;
 }
 /** 1X2 da verificare: EV oltre il tetto, oppure peso del modello sotto il 15% (il mercato sa gia' tutto) */
-const chk12 = (m, k, q, p) => (is12(m, k) && !!q && (tmE(m, k, p, q) > cap12() || w12() < MIN_W)) || (isUSk(m, k) && !!usWhy(m, k, p, q));
+/** 1X2 in verifica: il peso del modello rispetto al mercato non e' ancora misurato (servono 300 partite chiuse) */
+const ver12 = () => (S.data.mw || {}).s1x2 == null;
+const why12 = () => { const x = (S.data.bt || {}).x12; return `1X2 in verifica${x && x.n ? ` (${x.n}/300 partite)` : ''}`; };
+const chk12 = (m, k, q, p) => (is12(m, k) && !!q && (ver12() || tmE(m, k, p, q) > cap12() || w12() < MIN_W)) || (isUSk(m, k) && !!usWhy(m, k, p, q));
 const tmVal = (m, k, p, q) => !!q && !xlBlock(m, k) && !chk12(m, k, q, p) && tmE(m, k, p, q) > 0 && playable(p, q);
 function matchValue(m) {
   if (m.unrel) return { best: null, side: null }; // stima non affidabile: nessun valore, nemmeno con quote scritte a mano
@@ -2238,7 +2241,7 @@ function viewMatch(id) {
       // partita non affidabile, o pareggio/Under tra campionati diversi: EV in grigio, niente evidenziazione
       return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : xlBlock(m, k) ? 'gol tra campionati in verifica' : w12() < MIN_W ? 'il modello non batte il mercato' : 'da verificare: troppo lontano dal mercato'}</b>` : ''}${info12(m, k, p)}</span></div>
+        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : xlBlock(m, k) ? 'gol tra campionati in verifica' : ver12() ? why12() : w12() < MIN_W ? 'il modello non batte il mercato' : 'da verificare: troppo lontano dal mercato'}</b>` : ''}${info12(m, k, p)}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:var(--muted)"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
       </div>`;

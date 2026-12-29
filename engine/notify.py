@@ -85,7 +85,9 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
             continue
         fr = x12.fair(od)
         w12 = MW.get("s1x2")
-        if w12 is not None and float(w12) < MIN_W:
+        if w12 is None:
+            continue  # peso del modello sull'1X2 non ancora misurato (servono x12.MIN_N partite): in verifica
+        if float(w12) < MIN_W:
             continue  # il modello non aggiunge niente al mercato sull'1X2
         cap = MAX_EV if w12 is not None else MAX_EV_1X2
         w12 = 0.5 if w12 is None else float(w12)

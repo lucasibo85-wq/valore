@@ -44,7 +44,7 @@ def main():
                                    "odds": [1.9, 3.8, 4.0, "x", 0.50, 0.26, 0.24]}]}}
     notify.MW = {}
     try:
-        check(not notify.candidates(app, now), "EV +%d%% con miscela 50%%: oltre il tetto del 12%%, nessun avviso" % round(((0.5 * 0.7 + 0.5 * 0.5) * 1.9 - 1) * 100))
+        check(not notify.candidates(app, now), "peso 1X2 non ancora misurato: in verifica, nessun avviso")
         notify.MW = {"s1x2": 0.5}
         check(notify.candidates(app, now), "con il peso stimato il tetto torna al 20%: avviso")
         notify.MW = {"s1x2": 0.1}
@@ -56,6 +56,7 @@ def main():
                                         odds=[2.30, 3.8, 4.0, "x", 0.50, 0.26, 0.24, "x", "x", "x", "Pinnacle", 8, 1.95, 3.5, 3.7, 1.90, 3.4, 3.6,
                                               {"Sisal": [2.00, 3.4, 3.6], "Snai": [2.10, 3.3, 3.5]}])]}}
     notify.MY_BOOKS = ("bet365", "Betwin360", "Sisal")
+    notify.MW = {"s1x2": 0.5}
     try:
         c = notify.candidates(app2, now)
         pb = 0.5 * 0.62 + 0.5 * 0.50
