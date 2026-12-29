@@ -4679,6 +4679,20 @@ function slipBook(text) {
   if (/bet365|riutilizza selezioni|vincita totale|aggiungila alla tua schedina/.test(t)) return 'bet365';
   return null;
 }
+/** Combinazioni da registrare per l'importazione (indici delle selezioni) */
+function bkImpCombos(I) {
+  const n = I.legs.length;
+  const sizes = I.mode === 'single' ? [1] : I.mode === 'sys' ? (I.sizes && !(I.sizes.length === 1 && I.sizes[0] === 1) ? I.sizes : [1, n]) : [n];
+  const out = [];
+  for (const k of sizes) { const rec = (i, acc) => { if (acc.length === k) { out.push(acc.slice()); return; } for (let j = i; j < n; j++) { acc.push(j); rec(j + 1, acc); acc.pop(); } }; rec(0, []); }
+  return out;
+}
+const SYS_N = ['', 'singole', 'doppie', 'triple', 'quadruple', 'cinquine', 'sestine', 'settine', 'ottine'];
+const SYS_1 = ['', 'singola', 'doppia', 'tripla', 'quadrupla', 'cinquina', 'sestina', 'settina', 'ottina'];
+function sysLabel(sizes, n) {
+  const C = (a, b) => { let r = 1; for (let i = 0; i < b; i++) r = r * (a - i) / (i + 1); return Math.round(r); };
+  return sizes.map(k => { const c = C(n, k); return `${c} ${c === 1 ? SYS_1[k] : SYS_N[k]}`; }).join(' + ');
+}
 /** Dal testo (screenshot letto o incollato) al modulo «Nuova giocata» della Bankroll; l'importo diventa unita' */
 function slipToBank(text, src) {
   const r = parseSlip(text);
@@ -4712,7 +4726,31 @@ function slipToBank(text, src) {
     N.s = String(r.stake);
     if (S.bkUnit > 0) N.u = +(r.stake / S.bkUnit).toFixed(4); else notes.push('Imposta il valore di 1 unità (sotto) per avere l\'importo in unità.');
   } else notes.push('Importo non trovato: scrivilo tu.');
-  S.bkImport = { src, notes, legs };
+  // importo e vincita massima anche senza etichette (Il Mio Tip Sisal: "50,00€ 198,37€")
+  let stake = r.stake, win = null;
+  const wm = normTxt(text).match(/vincita\s*(?:max\w*|massima|potenziale|totale)\s*:?\s*€?\s*(\d+[.,]\d{2})/);
+  if (wm) win = num2(wm[1]);
+  const two = String(text).split(/\n/).map(l => [...l.matchAll(/(\d{1,5}[.,]\d{2})\s*€|€\s*(\d{1,5}[.,]\d{2})/g)].map(m => num2(m[1] || m[2]))).find(v => v.length >= 2);
+  if (two && two[1] > two[0]) { if (!stake) stake = two[0]; if (!win) win = two[1]; }
+  if (stake && !r.stake) { N.s = String(stake); if (S.bkUnit > 0) N.u = +(stake / S.bkUnit).toFixed(4); const ix = notes.indexOf('Importo non trovato: scrivilo tu.'); if (ix >= 0) notes.splice(ix, 1); }
+  // sistema: quali combinazioni (singole, doppie, ... multipla) spiegano la vincita massima con quell'importo
+  let mode = 'multi', sizes = null;
+  const n = legs.length;
+  if (n > 1 && n <= 8 && stake && win && legs.every(l => l.odds)) {
+    const combos = k => { const out = []; const rec = (i, acc) => { if (acc.length === k) { out.push(acc.slice()); return; } for (let j = i; j < n; j++) { acc.push(j); rec(j + 1, acc); acc.pop(); } }; rec(0, []); return out; };
+    const pay = ks => { const cs = ks.flatMap(combos); const per = stake / cs.length; return cs.reduce((a, c) => a + per * c.reduce((x, j) => x * legs[j].odds, 1), 0); };
+    let best = null;
+    for (let mask = 1; mask < (1 << n); mask++) {
+      const ks = []; for (let k = 1; k <= n; k++) if (mask & (1 << (k - 1))) ks.push(k);
+      const e = Math.abs(pay(ks) / win - 1);
+      if (e < 0.01 && (!best || e < best.e - 1e-9 || (Math.abs(e - best.e) < 1e-9 && ks.length < best.ks.length))) best = { ks, e };
+    }
+    if (best && !(best.ks.length === 1 && best.ks[0] === n)) {
+      sizes = best.ks; mode = sizes.length === 1 && sizes[0] === 1 ? 'single' : 'sys';
+      notes.push(`Vincita massima ${eur(win)}: è un sistema (${sysLabel(sizes, n)}). Verranno registrate ${sizes.reduce((a, k) => a + combos(k).length, 0)} giocate con l'importo diviso in parti uguali.`);
+    }
+  } else if (n > 1 && /\bsistema\b|integrale/i.test(text)) { mode = 'sys'; sizes = [1, n]; notes.push('Letto «sistema»: controlla sotto le combinazioni.'); }
+  S.bkImport = { src, notes, legs, mode, sizes: sizes || [1, n] };
   S.bkOcr = null; S.bkPaste = false;
 }
 
@@ -4884,7 +4922,9 @@ function viewBank() {
         <textarea id="bkPasteTxt" rows="6" placeholder="Nell'app del bookmaker: Condividi la giocata → Copia, poi incolla qui" style="width:100%;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px;font:14px var(--sans)"></textarea>
         <div class="row"><button class="btn small" style="flex:1" data-act="bkPasteGo">Leggi</button><button class="btn small ghost" data-act="bkPasteNo">Annulla</button></div></div>`
     : `<div class="grid2"><label class="btn ghost small" style="cursor:pointer">📷 Da screenshot<input type="file" accept="image/*" data-act="bkShot" hidden></label><button class="btn ghost small" data-act="bkPasteOpen">📋 Incolla testo</button></div>`;
-  const impNote = I ? `<div class="warnbox" style="flex-direction:column;gap:4px;border-color:var(--model)"><span><b>Letto ${I.src === 'foto' ? 'dallo screenshot' : 'dal testo'}:</b> ${I.legs.length ? I.legs.length + (I.legs.length === 1 ? ' selezione' : ' selezioni') : 'nessuna selezione riconosciuta'}. Controlla e premi «Aggiungi».</span>${I.notes.map(n => `<span class="small">• ${esc(n)}</span>`).join('')}</div>` : '';
+  const impNote = I ? `<div class="warnbox" style="flex-direction:column;gap:4px;border-color:var(--model)"><span><b>Letto ${I.src === 'foto' ? 'dallo screenshot' : 'dal testo'}:</b> ${I.legs.length ? I.legs.length + (I.legs.length === 1 ? ' selezione' : ' selezioni') : 'nessuna selezione riconosciuta'}. Controlla e premi «Aggiungi».</span>${I.notes.map(n => `<span class="small">• ${esc(n)}</span>`).join('')}
+      ${I.legs.length > 1 ? `<div class="chips" style="flex-wrap:wrap;margin-top:4px"><span class="small muted" style="align-self:center">Tipo</span>${[['multi', 'Multipla unica'], ['sys', `Sistema: ${sysLabel(I.sizes && !(I.sizes.length === 1 && I.sizes[0] === 1) ? I.sizes : [1, I.legs.length], I.legs.length)}`], ['single', `${I.legs.length} singole`]].map(([k, l]) => `<button class="chip ${I.mode === k ? 'on' : ''}" data-act="bkImpMode" data-v="${k}">${l}</button>`).join('')}</div>
+        ${I.mode !== 'multi' ? (() => { const k = bkImpCombos(I).length; return `<span class="small muted">Importo totale diviso in ${k} giocate uguali${num(S.bkNew.s) ? ` (${eur(num(S.bkNew.s) / k)} l'una)` : ''}. Scrivi sotto l'importo totale.</span>`; })() : ''}` : ''}</div>` : '';
   const form = `${imp}<div class="card" style="gap:10px"><h2>Nuova giocata</h2>${impNote}
       <div class="field"><label for="bk-name">Evento</label><input id="bk-name" data-act="bkField" data-k="n" placeholder="es. Ighodaro over 11.5 P+R+A" value="${esc(N.n || '')}"><span class="tiny muted">Scritta così (giocatore, over/under, linea, mercato) si chiude da sola con il risultato. Multipla: gambe separate da virgola.</span></div>
       <div class="chips"><span class="small muted" style="align-self:center">Sito</span>${S.books.map(b => `<button class="chip ${S.bookLast === b ? 'on' : ''}" data-act="bookLast" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div>
@@ -5044,11 +5084,24 @@ function handle(act, el) {
       if (!n) { toast('Scrivi il nome dell\'evento'); return; }
       if (q === null || q <= 1) { toast('Scrivi la quota totale (es. 1.95)'); return; }
       const u_ = st && st > 0 && S.bkUnit > 0 ? st / S.bkUnit : (S.bkNew.u != null ? +S.bkNew.u : (S.bkUDef || 1));
+      const I_ = S.bkImport;
+      if (I_ && I_.legs && I_.legs.length > 1 && I_.mode !== 'multi') {
+        // sistema / sole singole: una giocata per ogni selezione (+ la multipla), importo diviso in parti uguali
+        const L = I_.legs, cs = bkImpCombos(I_), k = cs.length, id0 = Date.now().toString(36);
+        const one = x => +(x / k).toFixed(4);
+        cs.forEach((c, i) => { const ls = c.map(j => L[j]);
+          const qq = ls.every(l => l.odds) ? Math.round(ls.reduce((a, l) => a * l.odds, 1) * 100) / 100 : (c.length === L.length ? q : null);
+          S.bk.push({ id: id0 + i, d: todayStr(), n: ls.map(l => `${l.name} ${l.side} ${l.line} ${l.mkw}`).join(', '), t: c.length > 1 ? 'multipla' : 'singola', q: qq || q,
+            s: st && st > 0 ? +(st / k).toFixed(2) : null, u: one(u_), r: 'aperta', bk: S.bookLast, sp: ls[0].sp || S.bkNew.sp || null, mk: c.length > 1 ? 'mix' : ls[0].mk, sys: id0 }); });
+        if (L.some(l => !l.odds)) toast('Manca la quota di qualche selezione: correggila nel registro');
+        bkSave(); S.bkNew = { t: 'singola', sp: S.bkNew.sp }; S.bkImport = null; toast(`${k} giocate aggiunte`); break;
+      }
       S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, u: +u_.toFixed(4), r: 'aperta', bk: S.bookLast, sp: S.bkNew.sp || null, mk: S.bkNew.sp ? S.bkNew.mk || null : null });
       S.bkUDef = +u_.toFixed(4); LS.set('bkUDef', S.bkUDef);
       bkSave(); S.bkNew = { t: S.bkNew.t || 'singola', sp: S.bkNew.sp, u: S.bkImport ? undefined : S.bkNew.u }; S.bkImport = null; toast('Giocata aggiunta'); break;
     }
     case 'bkUq': S.bkNew.u = +v; S.bkNew.s = ''; break;
+    case 'bkImpMode': if (S.bkImport) S.bkImport.mode = v; break;
     case 'bkUin': { const x = num(el.value); if (x && x > 0) { S.bkNew.u = x; S.bkNew.s = ''; } break; }
     case 'bkEur': { const x = num(el.value); S.bkNew.s = el.value; if (x && x > 0 && S.bkUnit > 0) S.bkNew.u = +(x / S.bkUnit).toFixed(4); break; }
     case 'bkUnit': { const x = num(el.value); S.bkUnit = x && x > 0 ? x : null; LS.set('bkUnit', S.bkUnit); break; }
