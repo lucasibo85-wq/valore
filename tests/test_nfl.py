@@ -58,10 +58,10 @@ def main():
     t = (dt.datetime(2026, 12, 20, 18, 0)).strftime("%Y-%m-%dT%H:%M")
     def app_with(q_under):
         return {"nfl": {"games": [{"id": "g1", "t": t}], "players": [
-            {"id": "p1", "n": "Prova", "g": "g1", "t": "A", "o": "B", "mk": {"rec_yds": [40.0, 4.0]},
+            {"id": "p1", "n": "Prova", "g": "g1", "t": "A", "o": "B", "mk": {"rec_yds": [48.0, 4.0]},
              "odds": {"rec_yds": [60.5, 1.9, q_under, "book", 0.40, 3]}}]}}
     now = dt.datetime(2026, 12, 20, 8, 0)
-    pm = models.prob_over(60.5, 40.0, 4.0)
+    pm = models.prob_over(60.5, 48.0, 4.0)  # finale sotto il 70% (oltre: da verificare)
     pb = 0.5 * (1 - pm) + 0.5 * 0.60
     for q, want in ((round(1.07 / pb, 3), False), (round(1.14 / pb, 3), True)):
         e = pb * q - 1

@@ -162,15 +162,22 @@ def plays(app, new_out, snap, teams, hist=None):
                     g_ = lambda i: row[i] if len(row) > i and row[i] else None
                     q = g_(6) or g_(1)  # quota mediana dei bookmaker
                     fair = g_(4)
-                    if not q or not fair:
-                        continue
+                    nb = g_(5) or 0
+                    if not q or not fair or nb < 1:
+                        continue  # senza almeno un bookmaker con Over e Under la probabilita' giusta non e' affidabile
                     mu, r = p["mk"][mk]
-                    pm = models.prob_over(float(row[0]), mu, r)
-                    if notify.CAL.get("nba"):
-                        from .linearch import cal_apply
-                        pm = cal_apply(pm, notify.CAL["nba"], mk)
-                    w_ = float(notify.MWM.get("nba", {}).get(mk, notify.MW.get("nba", 0.5)))
-                    pb = w_ * pm + (1 - w_) * fair
+                    # Il mercato ha prezzato la linea PRIMA della notizia: il valore e' solo lo spostamento che l'assenza
+                    # porta alla proiezione (minuti in piu'), aggiunto alla probabilita' giusta del mercato. Il peso
+                    # generale del modello qui non conta: conta se il modello sa leggere l'effetto della notizia.
+                    m1, m0 = float(p.get("m", 0) or 0), float(p.get("m0", p.get("m", 0)) or 0)
+                    mu0 = mu * (m0 / m1) if m1 > 0 and m0 > 0 else mu
+                    L = float(row[0])
+                    from .linearch import cal_apply
+                    cal = notify.CAL.get("nba")
+                    p_now = cal_apply(models.prob_over(L, mu, r), cal, mk) if cal else models.prob_over(L, mu, r)
+                    p_bef = cal_apply(models.prob_over(L, mu0, r), cal, mk) if cal else models.prob_over(L, mu0, r)
+                    shift = p_now - p_bef
+                    pb = min(0.95, max(0.05, fair + shift)) if not moved else fair
                     e = pb * q - 1
                     dm = round(float(p.get("m", 0)) - float(p.get("m0", p.get("m", 0))), 1)
                     if e < MIN_EV or q > notify.MAX_ODDS_PROP:
@@ -178,7 +185,7 @@ def plays(app, new_out, snap, teams, hist=None):
                             gone.append({"n": p["n"], "m": mk, "l0": old[0], "l1": row[0]})
                         continue
                     pt = notify.per_te(row[10] if len(row) > 10 and isinstance(row[10], dict) else {}, 0)
-                    cands.append({"pid": p["id"], "n": p["n"], "m": mk, "line": row[0], "l0": old[0], "moved": moved, "q": q,
+                    cands.append({"pid": p["id"], "n": p["n"], "m": mk, "line": row[0], "l0": old[0], "moved": moved, "q": q, "sh": round(shift, 3),
                                   "mu": mu, "e": e, "dm": dm, "pt": pt, "pb": pb, "mx": matchup(app, hist, p, mk)})
             best = {}
             for c in sorted(cands, key=lambda c: (c["moved"], -c["e"])):
@@ -208,6 +215,8 @@ def text(items):
                 s += "\n• %s Over %s %s @ <b>%.2f</b> (mediana) · %s · proiezione %.1f%s · valore +%d%%" % (
                     notify._esc(c["n"]), c["line"], notify.MK_IT.get(c["m"], c["m"]), c["q"], st, c["mu"],
                     (" · %+.0f min" % c["dm"]) if c["dm"] >= 1 else "", round(c["e"] * 100))
+                if c.get("sh"):
+                    s += " · assenza %+d punti di probabilità" % round(c["sh"] * 100)
                 if c.get("pt"):
                     s += " · per te %.2f %s (%+d%%)" % (c["pt"][0], notify._esc(c["pt"][1]), round((c["pb"] * c["pt"][0] - 1) * 100))
                 if c.get("mx"):

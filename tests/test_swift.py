@@ -64,11 +64,12 @@ def main():
     ]}}
     res = swift.plays(app, new, snap, TEAMS)
     ids = [(c["pid"], c["moved"]) for c in res[0]["plays"]]
-    check(ids == [("2", False), ("3", True)], "ali con valore: prima la linea ferma, poi quella gia' mossa; la guardia (altro ruolo) no: %s" % ids)
+    check(ids == [("2", False)], "valore solo sulla linea ferma (spostamento dovuto all'assenza); la linea gia' mossa e la guardia (altro ruolo) no: %s" % ids)
+    check(res[0]["plays"][0]["sh"] > 0, "spostamento di probabilita' dovuto all'assenza (%+.3f)" % res[0]["plays"][0]["sh"])
     check(res[0]["plays"][0]["dm"] == 6, "nel messaggio i minuti in piu' (+6)")
     txt = swift.text(res)
     check("Mikal Prova" in txt and "Ala Ferma Over 14.5 punti" in txt and "linea ferma" in txt, "testo del messaggio")
-    check("linea già mossa 12.5 → 15.5" in txt, "nel messaggio: linea del compagno gia' mossa dopo la notizia")
+    check("Ala Mossa pts 12.5 → 15.5" in txt or "Ala Mossa punti 12.5 → 15.5" in txt, "nel messaggio: linea del compagno gia' mossa dopo la notizia (senza piu' valore)")
     # matchup: difesa avversaria contro il ruolo e over delle linee nelle ultime partite
     app["nba"]["dvpp"] = {"F": {"pts": dict({"LAL": 1.12}, **{"T%d" % i: 1.0 - i * 0.01 for i in range(12)})}}
     for pl in app["nba"]["players"]:

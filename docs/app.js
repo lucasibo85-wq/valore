@@ -732,7 +732,7 @@ function statoVerifica() {
       <div class="list-row"><span>Peso del modello sul mercato (con la correzione, sul periodo di prova)</span><b class="mono">${Math.round(Math.min(ct.w_cal, ct.w_test_cal) * 100)}%</b></div>
       ${ct.wm && Object.keys(ct.wm).length ? `<div class="kicker" style="margin-top:8px">Peso per tipo di prop</div>
         ${Object.entries(ct.wm).sort((x, y) => y[1].ok - x[1].ok || y[1].w - x[1].w).map(([k, v]) => `<div class="list-row"><span>${esc(mkLabel('nba', k))} <small class="muted">${v.n_train}+${v.n_test} linee</small></span><span class="mono small">${Math.round(v.w * 100)}% · errore mercato ${v.ll_mkt.toFixed(4)} → ${v.ll_w.toFixed(4)} <b style="color:${v.ok ? 'var(--good)' : 'var(--text2)'}">${v.ok ? '✓ valore' : v.b != null && v.b < 0.3 && v.w >= MIN_W ? '· non distingue' : '·'}</b></span></div>`).join('')}
-        <p class="note" style="margin:0">Per ogni tipo di prop il peso è stimato sul periodo vecchio e provato su quello nuovo: «✓ valore» = lì batte il mercato, pesa almeno il 15% e distingue davvero (dopo la correzione le sue probabilità non sono tutte vicine al 50%: altrimenti il «valore» verrebbe solo dalle quote alte); «non distingue» = il peso c'è ma il modello dà quasi sempre ~50%, quindi l'app torna a segnare valore (e a mandare avvisi Telegram) solo su quel tipo. Gli altri restano spenti.</p>` : ''}
+        <p class="note" style="margin:0">Per ogni tipo di prop il peso è stimato sul periodo vecchio e provato su quello nuovo: «✓ valore» = lì batte il mercato, pesa almeno il 15% e distingue davvero (dopo la correzione le sue probabilità non sono tutte vicine al 50%: altrimenti il «valore» verrebbe solo dalle quote alte); «non distingue» = sul periodo di prova sbaglia un po' meno del mercato, ma dopo la correzione dà a quasi tutte le giocate circa il 50%: non separa le buone dalle cattive, e il «valore» verrebbe solo dalle quote alte (sopra 2.00), non dal modello. Per questo resta spento, quindi l'app torna a segnare valore (e a mandare avvisi Telegram) solo su quel tipo. Gli altri restano spenti.</p>` : ''}
       <div class="list-row"><span>Stato</span><b>${ct.ok ? 'attiva' + (Math.min(ct.w_cal, ct.w_test_cal) < MIN_W ? ' · peso sotto il 15%: niente giocate NBA' : '') : 'non attiva: non migliora'}</b></div>
       <p class="note" style="margin:0">Il modello era troppo sicuro (le probabilità estreme uscivano meno del previsto). La correzione si stima sulle linee vere più vecchie e si prova su quelle dopo; se migliora si usa, e il peso rispetto al mercato si ricalcola con le probabilità corrette. Si rifà a ogni aggiornamento.</p></div>`;
   }
@@ -807,6 +807,8 @@ function noValueWhy(sport) {
     (marcatore, doppia doppia...) non ancora misurato per conto suo. Niente VALORE finche' non viene misurato. */
 const inVerifica = (sport, m, pc) => (S.data.mw || {})[sport] != null && (pc == null || (BERNOULLI.has(m) && !mMeasured(sport, m))
   || (Object.keys((S.data.mwm || {})[sport] || {}).length > 0 && ((S.data.mwm || {})[sport] || {})[m] == null));
+/** Probabilita' (corretta) oltre questa soglia: da verificare, mai valore (sulle linee vere la fascia alta esce molto meno) */
+const HI_P = 0.70;
 const mktOnly = (sport, m) => { const W = m ? mwOf(sport, m) : (S.data.mw || {})[sport]; return W != null && W < MIN_W; };
 function kellyC(pc, odds, push = 0) {
   const p = Math.min(pc, 1 - push), b = odds - 1;
@@ -830,16 +832,17 @@ function evaluateRaw(sport, p, m) {
     const ulow = sport === 'nfl' && side === 'under' && e > 0 && e < 0.08;
     const ver = inVerifica(sport, m, pc);
     const mo = mktOnly(sport, m) && pc != null && !ver;
-    const ok = playable(pp, o) && !ulow && !mo && !ver;
+    const hi = pc != null && pc > HI_P;
+    const ok = playable(pp, o) && !ulow && !mo && !ver && !hi;
     // prima il lato giocabile con EV positivo, poi l'EV piu' alto
     const rank = x => (x.ev > 0 && x.ok ? 2 : x.ev > 0 ? 1 : 0);
-    const cand = { side, ev: e, odds: o, p: pp, ok, ulow, pc, mo, ver };
+    const cand = { side, ev: e, odds: o, p: pp, ok, ulow, pc, mo, ver, hi };
     if (res.ev === null || rank(cand) > rank(res) || (rank(cand) === rank(res) && e > res.ev)) Object.assign(res, cand);
   }
   if (p.unrel && res.ev !== null) { res.ok = false; res.unrel = true; } // calcio tra campionati diversi: mai valore
   if (isBlack(p) && res.ev !== null) { res.ok = false; res.black = true; } // lista nera: mai tra le giocate
   if (offFocus(sport) && res.ev !== null) { res.ok = false; res.fo = true; } // fuori dalla modalita' focus
-  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow && !res.mo && !res.ver && !res.black && !res.fo;
+  res.risky = res.ev !== null && res.ev > 0 && !res.ok && !res.unrel && !res.ulow && !res.mo && !res.ver && !res.hi && !res.black && !res.fo;
   res.pFin = res.pc != null ? res.pc : res.odds ? pAdj(res.p, res.odds) : null;
   if (!cands.length) Object.assign(res, { side: 'over', p: pr.over });
   return res;
@@ -1813,7 +1816,8 @@ function tmE(m, k, p, q) {
 /** 1X2 in verifica: il peso del modello rispetto al mercato non e' ancora misurato (servono 300 partite chiuse) */
 const ver12 = () => (S.data.mw || {}).s1x2 == null;
 const why12 = () => { const x = (S.data.bt || {}).x12; return `1X2 in verifica${x && x.n ? ` (${x.n}/300 partite)` : ''}`; };
-const chk12 = (m, k, q, p) => (is12(m, k) && !!q && (ver12() || tmE(m, k, p, q) > cap12() || w12() < MIN_W)) || (isUSk(m, k) && !!usWhy(m, k, p, q));
+const soccerOther = (m, k) => !!m && 'px' in m && !(k in X12I); // calcio: Over/Under, Gol/No gol, ... (mai misurati)
+const chk12 = (m, k, q, p) => (soccerOther(m, k) && !!q) || (is12(m, k) && !!q && (ver12() || tmE(m, k, p, q) > cap12() || w12() < MIN_W)) || (isUSk(m, k) && !!usWhy(m, k, p, q));
 const tmVal = (m, k, p, q) => !!q && !xlBlock(m, k) && !chk12(m, k, q, p) && tmE(m, k, p, q) > 0 && playable(p, q);
 function matchValue(m) {
   if (m.unrel) return { best: null, side: null }; // stima non affidabile: nessun valore, nemmeno con quote scritte a mano
@@ -2241,7 +2245,7 @@ function viewMatch(id) {
       // partita non affidabile, o pareggio/Under tra campionati diversi: EV in grigio, niente evidenziazione
       return `<div class="mkrow">${favBtn(fsOf(k, label), 'width:30px;height:30px')}
       <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="b" style="font-size:14px">${esc(label)}</span>
-        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : xlBlock(m, k) ? 'gol tra campionati in verifica' : ver12() ? why12() : w12() < MIN_W ? 'il modello non batte il mercato' : 'da verificare: troppo lontano dal mercato'}</b>` : ''}${info12(m, k, p)}</span></div>
+        <span class="tiny muted">${pct(p, 1)} · giusta ${p > 0.001 ? (1 / p).toFixed(2) : '—'}${e !== null ? ` · <b style="color:var(--muted)">EV ${sgn(e)} · ${m.unrel ? 'non affidabile' : xlBlock(m, k) ? 'gol tra campionati in verifica' : soccerOther(m, k) ? 'mercato in verifica: il modello non è ancora misurato qui' : ver12() ? why12() : w12() < MIN_W ? 'il modello non batte il mercato' : 'da verificare: troppo lontano dal mercato'}</b>` : ''}${info12(m, k, p)}</span></div>
       <div class="bar" style="height:8px"><div style="width:${(p * 100).toFixed(0)}%;background:var(--muted)"></div></div>
       <input inputmode="decimal" aria-label="Quota ${esc(label)}" placeholder="quota" data-act="tmOdds" data-id="${esc(m.id)}" data-k="${esc(k)}" value="${q || ''}" class="qin">
       </div>`;
@@ -2740,6 +2744,7 @@ function buildDailyRaw() {
       let best = null;
       for (const [m, label] of mkList(sp, p)) {
         if (BERNOULLI.has(m)) continue;
+        if (/^q1/.test(m) && !mMeasured(sp, m)) continue; // primo quarto: non ancora misurato sulle linee vere
         const rows = withM(sp, m, gamesOf(sp, p));
         if (rows.length < 8) continue;
         const off = L_OFF[sp];
@@ -2765,6 +2770,9 @@ function buildDailyRaw() {
         for (const side of noUnder(sp, m) ? ['over'] : ['over', 'under']) {
           const ps = side === 'over' ? pr.over : pr.under;
           if (ps < 0.55) continue;
+          // fascia alta: anche corrette, le probabilita' oltre il 70% finora sono uscite molto meno (78% -> 50%)
+          const pcs = side === 'over' ? pCal(sp, ps, m) : 1 - pCal(sp, 1 - ps, m);
+          if (pcs > HI_P) continue;
           const ht = hitTable(sp, p, m, line, side);
           const h10 = ht.l10 ? ht.l10[0] / ht.l10[1] : 0;
           const hs = ht.sea && ht.sea[1] >= 5 ? ht.sea[0] / ht.sea[1] : null;
@@ -2799,6 +2807,7 @@ function buildDailyRaw() {
   // ---------------- squadre
   const teamSports = [['soccer', gamesList('soccer')], ['nba', gamesList('nba')], ['eul', gamesList('eul')], ['nfl', gamesList('nfl')], ['nhl', gamesList('nhl')], ['mlb', gamesList('mlb')]];
   for (const [sp, all] of teamSports) {
+    if (offFocus(sp)) continue; // modalita' focus: niente calcio (e altri sport fuori focus) nelle Chicche e nella multipla
     // mediana di ogni mercato nella stessa lega (calcio) o sport: per capire quando una partita e' "diversa"
     const med = {};
     for (const m of all) {
@@ -3565,7 +3574,7 @@ function playerRow(sport, p, m, e, showMk) {
   const val = e.ev !== null && e.ev > 0 && e.ok;
   const bern = BERNOULLI.has(m);
   const sideLbl = bern ? (e.side === 'over' ? 'Sì' : 'No') : (e.side === 'over' ? 'Over' : 'Under');
-  const badge = e.offEv != null ? `<span class="badge no">${e.ver ? 'In verifica' : 'Spenta'} · solo modello ${sgn(e.offEv)}</span>` : e.black || isBlack(p) ? `<span class="badge no">⛔ Lista nera</span>` : e.unrel ? `<span class="badge no">Non affidabile</span>` : e.fo && e.ev > 0 ? `<span class="badge no">Fuori focus</span>` : e.ver && e.ev > 0 ? `<span class="badge no">In verifica</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
+  const badge = e.offEv != null ? `<span class="badge no">${e.ver ? 'In verifica' : 'Spenta'} · solo modello ${sgn(e.offEv)}</span>` : e.black || isBlack(p) ? `<span class="badge no">⛔ Lista nera</span>` : e.unrel ? `<span class="badge no">Non affidabile</span>` : e.fo && e.ev > 0 ? `<span class="badge no">Fuori focus</span>` : e.ver && e.ev > 0 ? `<span class="badge no">In verifica</span>` : e.hi && e.ev > 0 ? `<span class="badge warn">Da verificare: oltre il 70%</span>` : e.mo && e.ev > 0 ? `<span class="badge no">Quota sopra la media ${sgn(e.ev)}</span>` : e.ulow ? `<span class="badge no">Under: serve +8%</span>` : e.risky ? `<span class="badge no">Rischiosa</span>` : e.ev !== null && e.ev > 0.15 ? `<span class="badge warn">Da verificare</span>` : val ? `<span class="badge val">EV ${sgn(e.ev)}</span>` : '';
   const proj = bern ? pct(1 - Math.exp(-e.mu)) : e.mu.toFixed(1);
   const projCol = bern ? 'var(--model)' : (e.side === 'under' ? e.mu < e.line : e.mu > e.line) ? 'var(--good)' : 'var(--text)';
   return `<a class="card pcard ${val ? 'value' : ''} ${isBlack(p) ? 'lsblk' : ''}" href="#/g/${sport}/${esc(p.id)}/${esc(p.g)}?m=${m}">
@@ -3654,13 +3663,14 @@ function viewPlayer(sport, id, g, mq) {
     const ulow = sport === 'nfl' && side === 'under' && e2 !== null && e2 < 0.08;
     const ver = inVerifica(sport, m, pc);
     const mo = mktOnly(sport, m) && pc != null && !ver;
-    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo && !ver && !isBlack(p) && !offFocus(sport);
+    const hi = pc != null && pc > HI_P;
+    const good = e2 !== null && e2 > 0 && ok && !p.unrel && !ulow && !mo && !ver && !hi && !isBlack(p) && !offFocus(sport);
     const pf = pc != null ? pc : q ? pAdj(pp, q) : null;
     const fs = { sport, g: p.g, pid: p.id, m, side, line: e.line, label: `${p.n} ${sideTxt(m, side, e.line)} ${mkLabel(sport, m).toLowerCase()}`, ctx: `${SPORT_LABEL[sport]} · ${p.t} vs ${p.o}` };
     return `<div class="cell ${good ? 'value' : ''}"><div class="row between"><span class="b">${label}</span><span class="row" style="gap:6px"><span class="mono model b">${pct(pp, 1)}</span>${favBtn(fs)}</span></div>
       <span class="tiny muted">Quota giusta (modello) ${pp > 0 ? (1 / pp).toFixed(2) : '—'}</span>
       ${q ? `<span class="tiny" style="color:var(--text2)">Con il mercato${pc != null ? ` (peso modello ${Math.round((mwOf(sport, m) || 0) * 100)}%)` : ''}: <b>${pct(pf, 1)}</b> · giusta ${(1 / pf).toFixed(2)}</span>
-        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${ver && e2 > 0 ? ' · in verifica: mercato non ancora misurato sulle linee vere' : ''}${p.unrel ? ' · non affidabile' : ''}${offFocus(sport) && e2 > 0 ? ' · fuori dalla modalità focus' : mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
+        <span class="mono b ${good ? 'acc' : 'muted'}">EV ${sgn(e2)}${good ? ' · Kelly ' + pct(k, 1) : ''}${ver && e2 > 0 ? ' · in verifica: mercato non ancora misurato sulle linee vere' : hi && e2 > 0 ? ' · da verificare: sopra il 70% (sulle linee vere questa fascia esce molto meno)' : ''}${p.unrel ? ' · non affidabile' : ''}${offFocus(sport) && e2 > 0 ? ' · fuori dalla modalità focus' : mo && e2 > 0 ? ' · quota sopra la media dei bookmaker, non una giocata consigliata' : ulow && e2 > 0 ? ' · Under NFL: serve +8%' : ''}</span>
         ${mineLine(q, side === 'under' ? e.medU : e.med, e.per, side === 'under' ? 1 : 0, x => pc != null ? evC(pc, x, e.push || 0) : ev(pp, x, e.push || 0), e.mine ? (e.book || '') : undefined)}
         <button class="btn small ghost" data-act="bkFrom" data-side="${side}">✓ L'ho giocata</button>
         ${e2 > 0 && !ok ? `<span class="tiny muted">Rischiosa per lo stile «${ST().label}»: quota oltre ${ST().maxO.toFixed(2)} o probabilità sotto ${pct(ST().minP)}</span>` : ''}

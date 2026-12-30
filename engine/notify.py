@@ -19,6 +19,7 @@ CAL = {}  # correzione della sicurezza del modello per sport [a, b] (linearch.ca
 MAX_EV_1X2 = 0.12  # calcio 1X2 finche' il peso del modello non e' stimato: sopra e' quasi sempre un errore del modello
 LABEL_1X2 = {0: "1", 1: "X", 2: "2"}
 MW = {}  # peso del modello rispetto al mercato per sport (stimato sulle linee vere); senza stima 0.5
+HI_P = 0.70  # probabilita' finali oltre questa soglia: da verificare, niente avviso
 MIN_W = 0.15  # sotto questo peso il modello non aggiunge niente al mercato: niente valore ne' avvisi per quello sport
 FOCUS = ("nba", "eul", "nfl")  # modalita' focus: avvisi solo per questi sport (config "focus"); la NFL vale solo con peso >= MIN_W
 MY_BOOKS = ()  # i miei bookmaker (config "my_books"): nel messaggio la quota migliore tra questi, se arriva nei dati
@@ -153,6 +154,8 @@ def candidates(app, now, hours=20, min_ev=MIN_EV, t_from=None, only=None):
                     if w_ < MIN_W:
                         continue  # su questo tipo di prop il modello non batte il mercato
                     pb = w_ * pm_s + (1 - w_) * imp
+                    if pb > HI_P:
+                        continue  # fascia alta: sulle linee vere oltre il 70% e' uscito molto meno del previsto
                     e = pb * q - 1
                     # Under NFL: sulle linee vere il modello era troppo sicuro proprio sugli Under -> soglia piu' alta
                     lo = min_ev + (UNDER_NFL_EXTRA if side == "under" else 0.0)
