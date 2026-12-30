@@ -13,6 +13,7 @@ import datetime as dt
 from . import liste, models, notify, odds
 
 HOURS = 12
+K_SHIFT = 1.0  # quanto dello spostamento previsto dal modello si e' visto davvero nel mercato (calib_shift, ogni giorno)
 MIN_MIN = 22.0
 MIN_EV = 0.03
 MARKETS = ("pts", "reb", "ast", "pra", "pr", "pa", "ra", "fg3m")
@@ -176,7 +177,7 @@ def plays(app, new_out, snap, teams, hist=None):
                     cal = notify.CAL.get("nba")
                     p_now = cal_apply(models.prob_over(L, mu, r), cal, mk) if cal else models.prob_over(L, mu, r)
                     p_bef = cal_apply(models.prob_over(L, mu0, r), cal, mk) if cal else models.prob_over(L, mu0, r)
-                    shift = p_now - p_bef
+                    shift = (p_now - p_bef) * K_SHIFT
                     pb = min(0.95, max(0.05, fair + shift)) if not moved else fair
                     e = pb * q - 1
                     dm = round(float(p.get("m", 0)) - float(p.get("m0", p.get("m", 0))), 1)
@@ -255,6 +256,46 @@ def alert(app, new_out, snap, state, now, teams, log=print, hist=None):
             lg.append(now.strftime("%Y-%m-%d"))
         sw["log"] = lg
         log("Allarme Swift: inviato (%d giocatori Out)" % len(items))
+
+
+# ------------------------------------------------------------------ spostamento previsto contro mercato
+def calib_shift(arch, cal, min_n=150, thr=0.04):
+    """Sulle linee vere NBA: tra la prima linea vista e quella di chiusura, quanto si e' spostato il modello
+    (soprattutto per assenze e notizie) e quanto il mercato, in probabilita' alla stessa linea. k = pendenza
+    mercato/modello (stimata sul periodo vecchio, provata su quello nuovo). Controllo: dove il modello si sposta
+    piu' del mercato, l'Over esce come dice la chiusura (il mercato aveva ragione) o come dice il modello?"""
+    from .linearch import cal_apply
+    rows = []
+    for g in arch.values():
+        if g.get("s") != "nba":
+            continue
+        for pid, ms in (g.get("f") or {}).items():
+            last = (g.get("p") or {}).get(pid, {})
+            for m, f in ms.items():
+                c = last.get(m)
+                if not c or f[-1] >= g["t"] or m in models.BERNOULLI or m in ("dd", "tdd"):
+                    continue
+                L0, L1, mu0, mu1, r0, r1, f0, f1 = float(f[0]), float(c[0]), f[4], c[4], f[5], c[5], f[3], c[3]
+                if None in (mu0, mu1, f0, f1):
+                    continue
+                P = models.prob_over
+                C = (lambda p: cal_apply(p, cal, m)) if cal else (lambda p: p)
+                dpm = C(P(L0, mu1, r1)) - C(P(L0, mu0, r0))
+                dpk = f1 + (P(L0, mu1, r1) - P(L1, mu1, r1)) - f0  # mercato alla stessa linea L0
+                if abs(dpm) >= thr:
+                    rows.append((dpm, dpk, g["t"]))
+    if len(rows) < min_n:
+        return None
+    rows.sort(key=lambda x: x[2])
+    slope = lambda rr: sum(a * b for a, b, _ in rr) / sum(a * a for a, _, _ in rr) if rr else None
+    cut = rows[int(len(rows) * 0.6)][2]
+    tr = [x for x in rows if x[2] < cut]
+    te = [x for x in rows if x[2] >= cut]
+    k_all = slope(rows)
+    return {"k": round(min(1.0, max(0.15, k_all)), 3), "n": len(rows), "k_train": round(slope(tr), 3) if tr else None,
+            "k_test": round(slope(te), 3) if te else None, "dal": cut[:10],
+            "mod": round(sum(abs(a) for a, _, _ in rows) / len(rows), 3),
+            "mkt": round(sum(b * (1 if a > 0 else -1) for a, b, _ in rows) / len(rows), 3)}
 
 
 # ------------------------------------------------------------------ risultati degli allarmi (Stato)

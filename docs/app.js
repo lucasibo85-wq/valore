@@ -712,6 +712,13 @@ function statoVerifica() {
   out += `<div class="card" style="gap:4px"><h2 style="margin:0">⚡ Allarmi Swift</h2>${sw ? roiRows(sw) + clvRow(sw) + `<div class="list-row"><span>Proposte con linea ferma all'allarme</span><span class="mono">${sw.ferme}</span></div>${sw.aperte ? `<div class="small muted">${sw.aperte} ancora da giocare</div>` : ''}`
     : '<p class="small muted" style="margin:0">Ancora nessuna giocata proposta da un allarme: i conti partono dal prossimo.</p>'}
     <p class="note" style="margin:0">Le giocate proposte dagli allarmi, alla quota mediana del momento dell'allarme, separate dal resto. Linea di chiusura «a favore» = dopo l'allarme la linea è salita (o la probabilità giusta dell'Over è cresciuta): il mercato ha dato ragione all'allarme.</p></div>`;
+  const sk = bt.swift_k;
+  if (sk) out += `<div class="card" style="gap:4px"><h2 style="margin:0">⚡ Swift: spostamento previsto contro mercato</h2>
+    <div class="list-row"><span>Casi (linea prima → chiusura, modello mosso di 4+ punti)</span><b class="mono">${sk.n}</b></div>
+    <div class="list-row"><span>Spostamento medio: modello → mercato</span><span class="mono small">${Math.round(sk.mod * 1000) / 10} → <b>${Math.round(sk.mkt * 1000) / 10}</b> punti di probabilità</span></div>
+    <div class="list-row"><span>Quota dello spostamento che si vede nel mercato</span><b class="mono">${Math.round(sk.k * 100)}%</b></div>
+    ${sk.k_train != null ? `<div class="small muted">Fino al ${esc(fmtDate(sk.dal))}: ${Math.round(sk.k_train * 100)}% · dopo: ${Math.round(sk.k_test * 100)}%</div>` : ''}
+    <p class="note" style="margin:0">Per ogni linea vera: di quanto la proiezione del modello si è spostata tra la prima linea vista e la chiusura (di solito per assenze e notizie) e di quanto si è spostato il mercato, alla stessa linea. Il modello prevede spostamenti più grandi di quelli reali, e sui risultati il mercato aveva ragione (dove il modello si spostava di più, l'Over è uscito come diceva la chiusura). Per questo negli allarmi Swift lo spostamento «assenza +X punti» è ridotto a questa quota.</p></div>`;
   const ca = bt.clv_all;
   if (ca && ca.sport) {
     const SPN = { nba: 'NBA', eul: 'Eurolega', nfl: 'NFL', soccer: 'Calcio', mlb: 'MLB' };

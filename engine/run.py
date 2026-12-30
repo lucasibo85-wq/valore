@@ -451,6 +451,8 @@ def main():
     if cfg.get("tg_news"):
         tg_found = safe("notizie Telegram", tgnews.read, cfg["tg_news"], state, now, upcoming, nba_logs, rosters, log, teams) or []
         tgnews.apply(previews, state)
+    if ((state.get("swift") or {}).get("k") or {}).get("k"):
+        swift.K_SHIFT = float(state["swift"]["k"]["k"])
     sw_new = safe("allarme Swift", swift.detect, previews, upcoming, state, now, nba_logs, log) or {}
     sw_snap = swift.snapshot(odds_cache, sw_new, state) if sw_new else {}
     if not args.no_odds and cfg.get("odds", {}).get("enabled") and (odds.key() or propline.key()):
@@ -653,6 +655,14 @@ def main():
     safe("riepilogo", pregame_snapshots, app, now)
     # linee vere dei bookmaker con la proiezione di quel momento: dopo le partite, il controllo che conta davvero
     arch = safe("archivio linee", linearch.snapshot, app, now)
+    if arch:
+        # allarmi Swift: quanto dello spostamento previsto dal modello si vede davvero nel mercato
+        ks = safe("Swift: spostamento contro mercato", swift.calib_shift, arch, (state.get("pcal") or {}).get("nba"))
+        if ks:
+            state.setdefault("swift", {})["k"] = ks
+    if (state.get("swift") or {}).get("k"):
+        swift.K_SHIFT = float(state["swift"]["k"]["k"])
+        app.setdefault("bt", {})["swift_k"] = state["swift"]["k"]
     if arch and results:
         # linee di chiusura delle partite gia' iniziate (ultimi 7 giorni): la Bankroll misura il CLV delle tue giocate
         safe("chiusure per la bankroll", linearch.closing_to_results, arch, results, now)
