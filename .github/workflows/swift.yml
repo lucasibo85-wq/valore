@@ -1,0 +1,50 @@
+name: Swift veloce
+
+on:
+  workflow_dispatch: {}       # avviato da cron-job.org (ogni 5-15 minuti)
+
+permissions:
+  contents: write
+
+# stesso gruppo del giro completo: i due giri non girano mai insieme (l'archivio e' uno solo)
+concurrency:
+  group: aggiorna-dati
+  cancel-in-progress: false
+
+jobs:
+  swift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installa dipendenze
+        run: pip install -r requirements.txt
+
+      - name: Recupera l'archivio dati
+        run: |
+          git clone --depth 1 --branch archivio "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+          rm -rf data/.git
+
+      - name: Infortuni NBA e allarme Swift
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+        run: python -m engine.fast
+
+      - name: Salva l'archivio dati
+        run: |
+          cd data
+          git init -q -b archivio
+          git config user.name "valore-bot"
+          git config user.email "valore-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "Archivio dati (Swift) $(date -u +%F_%H%M)" || exit 0
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" archivio
