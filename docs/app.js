@@ -4626,6 +4626,13 @@ function slipName(seg) {
   for (const m of s.matchAll(/([A-Za-zÀ-ÿ'.-]{2,}(?: [A-Za-zÀ-ÿ'.-]{2,})?),\s*([A-Za-zÀ-ÿ'.-]{2,}(?: [A-Za-zÀ-ÿ'.-]{2,})?)/g)) cand.push([m.index, m[2] + ' ' + m[1]]);
   for (const m of s.matchAll(/\b([A-ZÀ-Ý][A-ZÀ-Ý'-]{1,}(?: [A-ZÀ-Ý][A-ZÀ-Ý'-]+)?) ([A-ZÀ-Ý][a-zà-ÿ'.-]+)\b/g)) cand.push([m.index, m[2] + ' ' + m[1]]);
   for (const m of s.matchAll(/([A-ZÀ-Ý][\wÀ-ÿ'.-]+(?: [A-ZÀ-Ý][\wÀ-ÿ'.-]+){1,2})\s*:\s*$/g)) cand.push([m.index, m[1]]);
+  // Betwin360 / tutto maiuscolo: "JORDAN POOLE (BROOKLYN NETS) SEGNA ALMENO 10 PUNTI"
+  const STOP = /^(SI|NO|OVER|UNDER|NBA|USA|BASKET|ALMENO|PUNTI|QUOTA|TOTALE|STATO|ADM)$/;
+  for (const m of s.matchAll(/(?:^|[^A-Za-zÀ-ÿ])([A-ZÀ-Ý][A-ZÀ-Ý'.-]+(?: [A-ZÀ-Ý][A-ZÀ-Ý'.-]+){1,2})(?=[^A-Za-zÀ-ÿ]|$)/g)) {
+    const w = m[1].split(' ');
+    if (w.some(x => STOP.test(x)) || w.every(x => x.length <= 2)) continue;
+    cand.push([m.index + m[0].indexOf(m[1]), m[1]]);
+  }
   if (!cand.length) return null;
   const n = cand.sort((a, b) => b[0] - a[0])[0][1].replace(/^[^A-Za-zÀ-ÿ]+/, '').trim();
   return n.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
@@ -4770,6 +4777,10 @@ function slipToBank(text, src) {
     N.s = String(r.stake);
     if (S.bkUnit > 0) N.u = +(r.stake / S.bkUnit).toFixed(4); else notes.push('Imposta il valore di 1 unità (sotto) per avere l\'importo in unità.');
   } else notes.push('Importo non trovato: scrivilo tu.');
+  // esito gia' scritto sulla schedina (Betwin360: "Stato: DA NON PAGARE" = persa, "DA PAGARE"/"PAGATA" = vinta)
+  const tn = normTxt(text);
+  const st0 = /da non pagare|perdente|\bpersa\b/.test(tn) ? 'persa' : /\bda pagare\b|\bpagata\b|\bvincente\b|\bvinta\b/.test(tn) ? 'vinta' : /rimborsat|annullat/.test(tn) ? 'rimborso' : null;
+  if (st0) notes.push(`Esito letto: ${st0}. La giocata viene registrata già chiusa.`);
   // importo e vincita massima anche senza etichette (Il Mio Tip Sisal: "50,00€ 198,37€")
   let stake = r.stake, win = null;
   const wm = normTxt(text).match(/vincita\s*(?:max\w*|massima|potenziale|totale)\s*:?\s*€?\s*(\d+[.,]\d{2})/);
@@ -4794,7 +4805,7 @@ function slipToBank(text, src) {
       notes.push(`Vincita massima ${eur(win)}: è un sistema (${sysLabel(sizes, n)}). Verranno registrate ${sizes.reduce((a, k) => a + combos(k).length, 0)} giocate con l'importo diviso in parti uguali.`);
     }
   } else if (n > 1 && /\bsistema\b|integrale/i.test(text)) { mode = 'sys'; sizes = [1, n]; notes.push('Letto «sistema»: controlla sotto le combinazioni.'); }
-  S.bkImport = { src, notes, legs, mode, sizes: sizes || [1, n] };
+  S.bkImport = { src, notes, legs, mode, sizes: sizes || [1, n], r: st0 };
   S.bkOcr = null; S.bkPaste = false;
 }
 
@@ -5152,7 +5163,7 @@ function handle(act, el) {
         if (L.some(l => !l.odds)) toast('Manca la quota di qualche selezione: correggila nel registro');
         bkSave(); S.bkNew = { t: 'singola', sp: S.bkNew.sp }; S.bkImport = null; toast(`${k} giocate aggiunte`); break;
       }
-      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, u: +u_.toFixed(4), r: 'aperta', bk: S.bookLast, sp: S.bkNew.sp || null, mk: S.bkNew.sp ? S.bkNew.mk || null : null });
+      S.bk.push({ id: Date.now().toString(36), d: todayStr(), n, t: S.bkNew.t || 'singola', q, s: st && st > 0 ? st : null, u: +u_.toFixed(4), r: (I_ && I_.r && I_.mode === 'multi') ? I_.r : 'aperta', bk: S.bookLast, sp: S.bkNew.sp || null, mk: S.bkNew.sp ? S.bkNew.mk || null : null });
       S.bkUDef = +u_.toFixed(4); LS.set('bkUDef', S.bkUDef);
       bkSave(); S.bkNew = { t: S.bkNew.t || 'singola', sp: S.bkNew.sp, u: S.bkImport ? undefined : S.bkNew.u }; S.bkImport = null; toast('Giocata aggiunta'); break;
     }
