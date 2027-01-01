@@ -1,8 +1,6 @@
 name: Aggiorna dati
 
 on:
-  schedule:
-    - cron: "17 * * * *"     # ogni ora (orario UTC)
   workflow_dispatch: {}       # avvio manuale dalla scheda Actions
 
 permissions:
