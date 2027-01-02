@@ -1,0 +1,1507 @@
+{
+ "t": "2027-01-02T16:10:43",
+ "sample": {
+  "book": "ballybet",
+  "markets": [
+   {
+    "key": "player_points_assists",
+    "outcomes": [
+     {
+      "name": "25+ Points + Assists",
+      "description": "Donovan Mitchell",
+      "price": -295,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:50:02.348142Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1628378",
+      "player_team": "Cleveland Cavaliers",
+      "side": null
+     },
+     {
+      "name": "30+ Points + Assists",
+      "description": "Donovan Mitchell",
+      "price": -115,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:50:02.348142Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1628378",
+      "player_team": "Cleveland Cavaliers",
+      "side": null
+     },
+     {
+      "name": "35+ Points + Assists",
+      "description": "Donovan Mitchell",
+      "price": 200,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T15:31:48.687061Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1628378",
+      "player_team": "Cleveland Cavaliers",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_points_assists",
+    "outcomes": [
+     {
+      "name": "15+ Points + Assists",
+      "description": "Evan Mobley",
+      "price": -375,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:11:49.587083Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630596",
+      "player_team": "Cleveland Cavaliers",
+      "side": null
+     },
+     {
+      "name": "20+ Points + Assists",
+      "description": "Evan Mobley",
+      "price": -106,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:50:02.348142Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630596",
+      "player_team": "Cleveland Cavaliers",
+      "side": null
+     },
+     {
+      "name": "25+ Points + Assists",
+      "description": "Evan Mobley",
+      "price": 260,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:50:02.348142Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1630596",
+      "player_team": "Cleveland Cavaliers",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "2+ Assists",
+      "description": "Brandon Miller",
+      "price": -715,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T15:31:48.687061Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1641706",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     },
+     {
+      "name": "3+ Assists",
+      "description": "Brandon Miller",
+      "price": -235,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:50:02.348142Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1641706",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     },
+     {
+      "name": "4+ Assists",
+      "description": "Brandon Miller",
+      "price": 106,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:50:02.348142Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1641706",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     },
+     {
+      "name": "5+ Assists",
+      "description": "Brandon Miller",
+      "price": 225,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T15:31:48.687061Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1641706",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     }
+    ]
+   },
+   {
+    "key": "player_assists",
+    "outcomes": [
+     {
+      "name": "2+ Assists",
+      "description": "Christian Anderson Jr.",
+      "price": -375,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:45:53.637964Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1643515",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     },
+     {
+      "name": "3+ Assists",
+      "description": "Christian Anderson Jr.",
+      "price": -139,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:45:53.637964Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1643515",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     },
+     {
+      "name": "4+ Assists",
+      "description": "Christian Anderson Jr.",
+      "price": 155,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:45:53.637964Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1643515",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     },
+     {
+      "name": "5+ Assists",
+      "description": "Christian Anderson Jr.",
+      "price": 310,
+      "point": null,
+      "book_updated_at": null,
+      "book_version": null,
+      "payout_multiplier": null,
+      "dfs_odds_type": null,
+      "last_change_at": "2027-01-02T14:45:53.637964Z",
+      "last_seen_at": "2027-01-02T16:07:49.703593Z",
+      "liquidity": null,
+      "liquidity_updated_at": null,
+      "line_gap": null,
+      "book_outcome_id": null,
+      "outcome_id": null,
+      "player_id": "nba:1643515",
+      "player_team": "Charlotte Hornets",
+      "side": null
+     }
+    ]
+   }
+  ]
+ },
+ "nba_game": "401910248",
+ "nba_rows": [
+  [
+   "Anthony Davis",
+   "ast",
+   2.5,
+   1.741,
+   2.3,
+   "William Hill IT",
+   0.542,
+   17,
+   1.722,
+   null,
+   2.05,
+   null,
+   {
+    "Lottomatica": [
+     1.752,
+     null
+    ],
+    "Unibet": [
+     1.658,
+     2.12
+    ],
+    "William Hill IT": [
+     1.741,
+     null
+    ]
+   }
+  ],
+  [
+   "Brandon Williams",
+   "ast",
+   3.5,
+   2.28,
+   1.667,
+   "William Hill IT",
+   0.4144,
+   20,
+   2.28,
+   null,
+   1.599,
+   null,
+   {
+    "Eurobet": [
+     2.3,
+     null
+    ],
+    "Lottomatica": [
+     2.35,
+     null
+    ],
+    "Snai": [
+     2.35,
+     null
+    ],
+    "Unibet": [
+     2.4,
+     null
+    ],
+    "William Hill IT": [
+     2.28,
+     null
+    ]
+   }
+  ],
+  [
+   "Danny Wolf",
+   "ast",
+   2.5,
+   2.34,
+   1.599,
+   "William Hill IT",
+   0.4033,
+   21,
+   2.33,
+   null,
+   1.556,
+   null,
+   {
+    "Eurobet": [
+     2.35,
+     null
+    ],
+    "Lottomatica": [
+     2.45,
+     null
+    ],
+    "Unibet": [
+     2.43,
+     1.5
+    ],
+    "William Hill IT": [
+     2.34,
+     null
+    ]
+   }
+  ],
+  [
+   "Day'Ron Sharpe",
+   "ast",
+   3.5,
+   2.01,
+   1.909,
+   "William Hill IT",
+   0.4812,
+   24,
+   1.952,
+   null,
+   1.809,
+   null,
+   {
+    "Eurobet": [
+     1.952,
+     null
+    ],
+    "Lottomatica": [
+     1.952,
+     null
+    ],
+    "Snai": [
+     1.952,
+     null
+    ],
+    "Unibet": [
+     1.855,
+     1.87
+    ],
+    "William Hill IT": [
+     2.01,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "ast",
+   2.5,
+   2.15,
+   1.641,
+   "William Hill IT",
+   0.4194,
+   14,
+   2.2,
+   null,
+   1.571,
+   null,
+   {
+    "Eurobet": [
+     2.35,
+     null
+    ],
+    "Unibet": [
+     2.18,
+     1.617
+    ],
+    "William Hill IT": [
+     2.15,
+     null
+    ]
+   }
+  ],
+  [
+   "Gui Santos",
+   "ast",
+   2.5,
+   1.559,
+   2.32,
+   "William Hill IT",
+   0.5905,
+   24,
+   1.571,
+   null,
+   2.25,
+   null,
+   {
+    "Eurobet": [
+     1.621,
+     null
+    ],
+    "Lottomatica": [
+     1.549,
+     null
+    ],
+    "Unibet": [
+     1.667,
+     2.1
+    ],
+    "William Hill IT": [
+     1.559,
+     null
+    ]
+   }
+  ],
+  [
+   "Julius Randle",
+   "ast",
+   4.5,
+   2.11,
+   1.82,
+   "William Hill IT",
+   0.4649,
+   24,
+   2.01,
+   null,
+   1.741,
+   null,
+   {
+    "Eurobet": [
+     2.05,
+     null
+    ],
+    "Lottomatica": [
+     2.1,
+     null
+    ],
+    "Pinnacle": [
+     2.01,
+     1.746
+    ],
+    "Unibet": [
+     1.909,
+     1.82
+    ],
+    "William Hill IT": [
+     2.11,
+     null
+    ]
+   }
+  ],
+  [
+   "Mikel Brown Jr.",
+   "ast",
+   4.5,
+   2.11,
+   1.714,
+   "William Hill IT",
+   0.4401,
+   17,
+   2.11,
+   null,
+   1.671,
+   null,
+   {
+    "Unibet": [
+     2.07,
+     1.699
+    ],
+    "William Hill IT": [
+     2.11,
+     null
+    ]
+   }
+  ],
+  [
+   "Stephen Curry",
+   "ast",
+   4.5,
+   1.787,
+   2.33,
+   "William Hill IT",
+   0.5511,
+   29,
+   1.709,
+   null,
+   2.1,
+   null,
+   {
+    "Eurobet": [
+     1.649,
+     null
+    ],
+    "Lottomatica": [
+     1.599,
+     null
+    ],
+    "Pinnacle": [
+     1.654,
+     2.15
+    ],
+    "Unibet": [
+     1.709,
+     2.04
+    ],
+    "William Hill IT": [
+     1.787,
+     null
+    ]
+   }
+  ],
+  [
+   "Trey Murphy III",
+   "ast",
+   2.5,
+   2.18,
+   1.8,
+   "William Hill IT",
+   0.4462,
+   19,
+   2.1,
+   null,
+   1.676,
+   null,
+   {
+    "Lottomatica": [
+     2.15,
+     null
+    ],
+    "Pinnacle": [
+     2.04,
+     1.725
+    ],
+    "Unibet": [
+     2.08,
+     1.676
+    ],
+    "William Hill IT": [
+     2.18,
+     null
+    ]
+   }
+  ],
+  [
+   "Yaxel Lendeborg",
+   "ast",
+   4.5,
+   1.741,
+   2.13,
+   "William Hill IT",
+   0.5256,
+   31,
+   1.781,
+   null,
+   1.952,
+   null,
+   {
+    "Eurobet": [
+     1.8,
+     null
+    ],
+    "Lottomatica": [
+     1.769,
+     null
+    ],
+    "Pinnacle": [
+     1.82,
+     1.926
+    ],
+    "Unibet": [
+     1.82,
+     1.909
+    ],
+    "William Hill IT": [
+     1.741,
+     null
+    ]
+   }
+  ],
+  [
+   "Anthony Davis",
+   "pts",
+   22.5,
+   2.05,
+   1.87,
+   "William Hill IT",
+   0.481,
+   22,
+   1.926,
+   null,
+   1.787,
+   null,
+   {
+    "Lottomatica": [
+     1.971,
+     null
+    ],
+    "Pinnacle": [
+     2.02,
+     1.741
+    ],
+    "Snai": [
+     1.901,
+     null
+    ],
+    "William Hill IT": [
+     2.05,
+     null
+    ]
+   }
+  ],
+  [
+   "Brandon Williams",
+   "pts",
+   11.5,
+   1.813,
+   1.971,
+   "William Hill IT",
+   0.5095,
+   28,
+   1.826,
+   null,
+   1.877,
+   null,
+   {
+    "Eurobet": [
+     1.82,
+     null
+    ],
+    "Lottomatica": [
+     1.82,
+     null
+    ],
+    "Pinnacle": [
+     1.8,
+     1.943
+    ],
+    "Snai": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.847,
+     1.877
+    ],
+    "William Hill IT": [
+     1.813,
+     null
+    ]
+   }
+  ],
+  [
+   "Danny Wolf",
+   "pts",
+   8.5,
+   1.917,
+   1.98,
+   "William Hill IT",
+   0.5,
+   21,
+   1.862,
+   null,
+   1.877,
+   null,
+   {
+    "Eurobet": [
+     1.877,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Pinnacle": [
+     1.769,
+     1.98
+    ],
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.806,
+     1.917
+    ],
+    "William Hill IT": [
+     1.917,
+     null
+    ]
+   }
+  ],
+  [
+   "Day'Ron Sharpe",
+   "pts",
+   8.5,
+   1.952,
+   1.87,
+   "William Hill IT",
+   0.4771,
+   23,
+   1.971,
+   null,
+   1.787,
+   null,
+   {
+    "Eurobet": [
+     1.98,
+     null
+    ],
+    "Lottomatica": [
+     1.98,
+     null
+    ],
+    "Pinnacle": [
+     1.98,
+     1.769
+    ],
+    "Snai": [
+     1.952,
+     null
+    ],
+    "Unibet": [
+     1.893,
+     1.826
+    ],
+    "William Hill IT": [
+     1.952,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "pts",
+   8.5,
+   1.917,
+   2.06,
+   "William Hill IT",
+   0.5141,
+   23,
+   1.82,
+   null,
+   1.909,
+   null,
+   {
+    "Eurobet": [
+     1.877,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.806,
+     1.917
+    ],
+    "William Hill IT": [
+     1.917,
+     null
+    ]
+   }
+  ],
+  [
+   "Gui Santos",
+   "pts",
+   9.5,
+   2.0,
+   1.962,
+   "William Hill IT",
+   0.4741,
+   26,
+   1.99,
+   null,
+   1.79,
+   null,
+   {
+    "Eurobet": [
+     2.0,
+     null
+    ],
+    "Lottomatica": [
+     2.0,
+     null
+    ],
+    "Pinnacle": [
+     1.962,
+     1.787
+    ],
+    "Snai": [
+     1.952,
+     null
+    ],
+    "Unibet": [
+     2.02,
+     null
+    ],
+    "William Hill IT": [
+     2.0,
+     null
+    ]
+   }
+  ],
+  [
+   "Julius Randle",
+   "pts",
+   22.5,
+   1.8,
+   1.98,
+   "William Hill IT",
+   0.4975,
+   23,
+   1.87,
+   null,
+   1.862,
+   null,
+   {
+    "Pinnacle": [
+     1.885,
+     1.855
+    ],
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.775,
+     1.943
+    ],
+    "William Hill IT": [
+     1.8,
+     null
+    ]
+   }
+  ],
+  [
+   "Mikel Brown Jr.",
+   "pts",
+   16.5,
+   1.99,
+   1.901,
+   "William Hill IT",
+   0.4898,
+   14,
+   1.917,
+   null,
+   1.833,
+   null,
+   {
+    "Unibet": [
+     1.885,
+     1.833
+    ],
+    "William Hill IT": [
+     1.99,
+     null
+    ]
+   }
+  ],
+  [
+   "Stephen Curry",
+   "pts",
+   25.5,
+   1.99,
+   1.909,
+   "William Hill IT",
+   0.4898,
+   21,
+   1.909,
+   null,
+   1.826,
+   null,
+   {
+    "Eurobet": [
+     2.0,
+     null
+    ],
+    "Lottomatica": [
+     2.0,
+     null
+    ],
+    "Pinnacle": [
+     2.08,
+     1.699
+    ],
+    "Snai": [
+     1.901,
+     null
+    ],
+    "Unibet": [
+     1.893,
+     1.826
+    ],
+    "William Hill IT": [
+     1.99,
+     null
+    ]
+   }
+  ],
+  [
+   "Trey Murphy III",
+   "pts",
+   16.5,
+   1.909,
+   1.855,
+   "William Hill IT",
+   0.4819,
+   20,
+   1.926,
+   null,
+   1.81,
+   null,
+   {
+    "Lottomatica": [
+     1.926,
+     null
+    ],
+    "Pinnacle": [
+     1.962,
+     1.781
+    ],
+    "Unibet": [
+     1.877,
+     1.847
+    ],
+    "William Hill IT": [
+     1.909,
+     null
+    ]
+   }
+  ],
+  [
+   "Will Richard",
+   "pts",
+   4.5,
+   1.8,
+   2.04,
+   "Snai",
+   0.5242,
+   19,
+   1.769,
+   null,
+   1.962,
+   null,
+   {
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.806,
+     1.917
+    ]
+   }
+  ],
+  [
+   "Yaxel Lendeborg",
+   "pts",
+   15.5,
+   1.862,
+   1.971,
+   "William Hill IT",
+   0.5108,
+   30,
+   1.833,
+   null,
+   1.909,
+   null,
+   {
+    "Eurobet": [
+     1.847,
+     null
+    ],
+    "Lottomatica": [
+     1.833,
+     null
+    ],
+    "Pinnacle": [
+     1.8,
+     1.943
+    ],
+    "Snai": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.952,
+     1.769
+    ],
+    "William Hill IT": [
+     1.862,
+     null
+    ]
+   }
+  ],
+  [
+   "Anthony Davis",
+   "pa",
+   25.5,
+   1.847,
+   1.84,
+   "Lottomatica",
+   0.4849,
+   17,
+   1.909,
+   null,
+   1.8,
+   null,
+   {
+    "Lottomatica": [
+     1.847,
+     null
+    ]
+   }
+  ],
+  [
+   "Brandon Williams",
+   "pa",
+   15.5,
+   1.952,
+   1.794,
+   "William Hill IT",
+   0.4675,
+   13,
+   1.962,
+   null,
+   1.719,
+   null,
+   {
+    "Eurobet": [
+     1.833,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     2.02,
+     1.719
+    ],
+    "William Hill IT": [
+     1.952,
+     null
+    ]
+   }
+  ],
+  [
+   "Danny Wolf",
+   "pa",
+   10.5,
+   1.813,
+   2.0,
+   "William Hill IT",
+   0.5203,
+   13,
+   1.79,
+   null,
+   1.952,
+   null,
+   {
+    "William Hill IT": [
+     1.813,
+     null
+    ]
+   }
+  ],
+  [
+   "Day'Ron Sharpe",
+   "pa",
+   11.5,
+   1.787,
+   2.0,
+   "William Hill IT",
+   0.5224,
+   13,
+   1.787,
+   null,
+   1.952,
+   null,
+   {
+    "William Hill IT": [
+     1.787,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "pa",
+   11.5,
+   1.8,
+   1.84,
+   "Eurobet",
+   0.4898,
+   12,
+   1.917,
+   null,
+   1.793,
+   null,
+   {
+    "Eurobet": [
+     1.8,
+     null
+    ],
+    "Unibet": [
+     1.926,
+     1.787
+    ]
+   }
+  ],
+  [
+   "Gui Santos",
+   "pa",
+   12.5,
+   1.909,
+   2.0,
+   "William Hill IT",
+   0.4804,
+   19,
+   1.917,
+   null,
+   1.8,
+   null,
+   {
+    "Lottomatica": [
+     1.719,
+     null
+    ],
+    "Unibet": [
+     2.0,
+     1.735
+    ],
+    "William Hill IT": [
+     1.909,
+     null
+    ]
+   }
+  ],
+  [
+   "Julius Randle",
+   "pa",
+   27.5,
+   1.847,
+   1.885,
+   "William Hill IT",
+   0.5,
+   14,
+   1.859,
+   null,
+   1.833,
+   null,
+   {
+    "Eurobet": [
+     1.781,
+     null
+    ],
+    "Unibet": [
+     1.833,
+     1.885
+    ],
+    "William Hill IT": [
+     1.847,
+     null
+    ]
+   }
+  ],
+  [
+   "Mikel Brown Jr.",
+   "pa",
+   20.5,
+   1.862,
+   1.909,
+   "William Hill IT",
+   0.5,
+   11,
+   1.847,
+   null,
+   1.87,
+   null,
+   {
+    "William Hill IT": [
+     1.862,
+     null
+    ]
+   }
+  ],
+  [
+   "Stephen Curry",
+   "pa",
+   30.5,
+   1.752,
+   1.952,
+   "Lottomatica",
+   0.4905,
+   17,
+   1.87,
+   null,
+   1.833,
+   null,
+   {
+    "Eurobet": [
+     1.87,
+     null
+    ],
+    "Lottomatica": [
+     1.752,
+     null
+    ],
+    "Unibet": [
+     1.885,
+     1.833
+    ]
+   }
+  ],
+  [
+   "Trey Murphy III",
+   "pa",
+   18.5,
+   1.82,
+   1.926,
+   "William Hill IT",
+   0.5102,
+   14,
+   1.823,
+   null,
+   1.873,
+   null,
+   {
+    "William Hill IT": [
+     1.82,
+     null
+    ]
+   }
+  ],
+  [
+   "Yaxel Lendeborg",
+   "pa",
+   20.5,
+   1.862,
+   1.952,
+   "William Hill IT",
+   0.5077,
+   22,
+   1.82,
+   null,
+   1.877,
+   null,
+   {
+    "Eurobet": [
+     1.781,
+     null
+    ],
+    "Lottomatica": [
+     1.769,
+     null
+    ],
+    "Unibet": [
+     1.971,
+     1.758
+    ],
+    "William Hill IT": [
+     1.862,
+     null
+    ]
+   }
+  ],
+  [
+   "Anthony Davis",
+   "pr",
+   32.5,
+   1.909,
+   1.917,
+   "William Hill IT",
+   0.5,
+   23,
+   1.847,
+   null,
+   1.87,
+   null,
+   {
+    "Unibet": [
+     1.926,
+     1.787
+    ],
+    "William Hill IT": [
+     1.909,
+     null
+    ]
+   }
+  ],
+  [
+   "Brandon Williams",
+   "pr",
+   14.5,
+   1.901,
+   1.855,
+   "William Hill IT",
+   0.481,
+   20,
+   1.909,
+   null,
+   1.775,
+   null,
+   {
+    "Eurobet": [
+     1.769,
+     null
+    ],
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "Unibet": [
+     1.877,
+     1.847
+    ],
+    "William Hill IT": [
+     1.901,
+     null
+    ]
+   }
+  ],
+  [
+   "Danny Wolf",
+   "pr",
+   13.5,
+   1.84,
+   2.0,
+   "William Hill IT",
+   0.5102,
+   15,
+   1.817,
+   null,
+   1.909,
+   null,
+   {
+    "Lottomatica": [
+     1.73,
+     null
+    ],
+    "William Hill IT": [
+     1.84,
+     null
+    ]
+   }
+  ],
+  [
+   "Day'Ron Sharpe",
+   "pr",
+   16.5,
+   1.901,
+   1.952,
+   "William Hill IT",
+   0.4939,
+   17,
+   1.885,
+   null,
+   1.84,
+   null,
+   {
+    "Lottomatica": [
+     1.847,
+     null
+    ],
+    "William Hill IT": [
+     1.901,
+     null
+    ]
+   }
+  ],
+  [
+   "Egor Demin",
+   "pr",
+   10.5,
+   1.901,
+   1.952,
+   "William Hill IT",
+   0.519,
+   13,
+   1.781,
+   null,
+   1.87,
+   null,
+   {
+    "William Hill IT": [
+     1.901,
+     null
+    ]
+   }
+  ],
+  [
+   "Gui Santos",
+   "pr",
+   13.5,
+   1.847,
+   1.893,
+   "William Hill IT",
+   0.5031,
+   16,
+   1.847,
+   null,
+   1.87,
+   null,
+   {
+    "Unibet": [
+     1.833,
+     1.885
+    ],
+    "William Hill IT": [
+     1.847,
+     null
+    ]
+   }
+  ]
+ ]
+}
